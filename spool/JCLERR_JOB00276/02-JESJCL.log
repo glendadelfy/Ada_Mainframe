@@ -1,0 +1,626 @@
+        1       *================================================================*
+        2       * PROGRAMA : CICCLEAR (ESQUELETO DA TURMA)                       *
+        3       * AULA     : 3 - CLEARING E SETTLEMENT                           *
+        4       * OBJETIVO : PROCESSAR O CLEARING RECEBIDO DAS BANDEIRAS:        *
+        5       *            1. CONFERIR OS TOTAIS DE CONTROLE (TRAILER) ANTES   *
+        6       *               DE PROCESSAR. SE NAO FECHAM, NADA E PROCESSADO.  *
+        7       *            2. CASAR CADA APRESENTACAO COM A AUTORIZACAO        *
+        8       *               (BALANCE LINE POR CARTAO + CODIGO DE AUTORIZ.):  *
+        9       *               CASADA, DIFERENCA ACEITA, DIFERENCA FORA DA      *
+       10       *               TOLERANCIA, SEM AUTORIZACAO, DUPLICADA E         *
+       11       *               AUTORIZACAO SEM APRESENTACAO.                    *
+       12       *            3. LANCAR NA CONTA (LANCAMENTOS) E GERAR AS         *
+       13       *               TRANSACOES DE CREDITO PARA A FATURA NOTURNA.     *
+       14       * ENTRADAS : DD AUTLOGIN - CPAUTLOG, FB 120, ORDENADO POR CARTAO *
+       15       *                          E CODIGO DE AUTORIZACAO               *
+       16       *            DD CLEARIN  - CPCLEAR, FB 80, HEADERS, DETALHES     *
+       17       *                          ORDENADOS COMO O LOG, E TRAILERS      *
+       18       * SAIDAS   : DD LANCOUT  - CPLANC, FB 120                        *
+       19       *            DD FATOUT   - CPTRANS, FB 80 (SO CREDITO)           *
+       20       *            DD EXCECOUT - CPEXCEC, FB 120                       *
+       21       * RETORNO  : 0 = SEM EXCECOES, 4 = HOUVE EXCECOES,               *
+       22       *            8 = TOTAIS DO TRAILER NAO CONFEREM, 16 = ERRO       *
+       23       * A ESCREVER NA AULA 3:                                          *
+       24       * 2000-CASAR, O BALANCE LINE (AO VIVO, COM A TURMA)              *
+       25       * 2200-CONFERIR-VALOR, A TOLERANCIA (MAO NA MASSA)               *
+       26       * CONFERENCIA DO TRAILER NO 1100 (MAO NA MASSA)                  *
+       27       *================================================================*
+       28        IDENTIFICATION DIVISION.
+       29        PROGRAM-ID. CICCLEAR.
+       30 
+       31        ENVIRONMENT DIVISION.
+       32        INPUT-OUTPUT SECTION.
+       33        FILE-CONTROL.
+       34            SELECT LOG-AUTORIZ  ASSIGN TO AUTLOGIN
+       35                   FILE STATUS IS WS-FS-LOG.
+       36            SELECT CLEARING     ASSIGN TO CLEARIN
+       37                   FILE STATUS IS WS-FS-CLEARING.
+       38            SELECT LANCAMENTOS  ASSIGN TO LANCOUT
+       39                   FILE STATUS IS WS-FS-LANCAMENTO.
+       40            SELECT TRANS-FATURA ASSIGN TO FATOUT
+       41                   FILE STATUS IS WS-FS-FATURA.
+       42            SELECT EXCECOES     ASSIGN TO EXCECOUT
+       43                   FILE STATUS IS WS-FS-EXCECAO.
+       44 
+       45        DATA DIVISION.
+       46        FILE SECTION.
+       47        FD  LOG-AUTORIZ
+       48            RECORDING MODE IS F.
+       49            COPY CPAUTLOG.
+       50        FD  CLEARING
+       51            RECORDING MODE IS F.
+       52            COPY CPCLEAR.
+       53        FD  LANCAMENTOS
+       54            RECORDING MODE IS F.
+       55            COPY CPLANC.
+       56        FD  TRANS-FATURA
+       57            RECORDING MODE IS F.
+       58            COPY CPTRANS.
+       59        FD  EXCECOES
+       60            RECORDING MODE IS F.
+       61            COPY CPEXCEC.
+       62 
+       63        WORKING-STORAGE SECTION.
+       64        01  WS-FS-LOG                  PIC X(02).
+       65            88  WS-FS-LOG-OK                     VALUE '00'.
+       66            88  WS-FS-LOG-FIM                    VALUE '10'.
+       67        01  WS-FS-CLEARING             PIC X(02).
+       68            88  WS-FS-CLR-OK                     VALUE '00'.
+       69            88  WS-FS-CLR-FIM                    VALUE '10'.
+       70        01  WS-FS-LANCAMENTO           PIC X(02).
+       71            88  WS-FS-LAN-OK                     VALUE '00'.
+       72        01  WS-FS-FATURA               PIC X(02).
+       73            88  WS-FS-FAT-OK                     VALUE '00'.
+       74        01  WS-FS-EXCECAO              PIC X(02).
+       75            88  WS-FS-EXC-OK                     VALUE '00'.
+       76 
+       77       *--- CHAVES DO BALANCE LINE (HIGH-VALUES NO FIM DO ARQUIVO) -----*
+       78        01  WS-CHAVE-AUT.
+       79            05  WS-CA-CARTAO           PIC X(16).
+       80            05  WS-CA-CODIGO           PIC X(06).
+       81        01  WS-CHAVE-CLR.
+       82            05  WS-CC-CARTAO           PIC X(16).
+       83            05  WS-CC-CODIGO           PIC X(06).
+       84       *    A AUTORIZACAO ATUAL JA FOI CASADA COM UMA APRESENTACAO?
+       85        01  WS-AUT-CASADA              PIC X(01).
+       86            88  WS-AUTORIZACAO-CASADA            VALUE 'S'.
+       87            88  WS-AUTORIZACAO-LIVRE             VALUE 'N'.
+       88 
+       89       *--- TOTAIS DE CONTROLE POR BANDEIRA (1 = ALFA, 2 = BETA) -------*
+       90        01  WS-CONTROLE.
+       91            05  WS-CTL-ITEM OCCURS 2 TIMES INDEXED BY IX-CTL.
+       92                10  WS-CTL-BANDEIRA    PIC X(01).
+       93                10  WS-CTL-QTD-DET     PIC 9(07).
+       94                10  WS-CTL-VALOR-DET   PIC 9(11)V99.
+       95                10  WS-CTL-QTD-TRL     PIC 9(07).
+       96                10  WS-CTL-VALOR-TRL   PIC 9(11)V99.
+       97                10  WS-CTL-TEM-TRAILER PIC X(01).
+       98        01  WS-TOTAIS-CONFEREM         PIC X(01).
+       99            88  WS-TOTAIS-OK                     VALUE 'S'.
+      100            88  WS-TOTAIS-ERRADOS                VALUE 'N'.
+      101 
+      102        01  WS-DATA-PROCESSAMENTO      PIC 9(08) VALUE ZERO.
+      103        01  WS-DIAS                    PIC S9(05).
+      104        01  WS-PRAZO-APRESENTACAO      PIC 9(03) VALUE 10.
+      105        01  WS-PRAZO-EXPIRACAO         PIC 9(03) VALUE 7.
+      106        01  WS-LIMITE-TOLERANCIA       PIC 9(09)V99.
+      107 
+      108        01  WS-RESULTADO-VALOR         PIC X(01).
+      109            88  WS-VALOR-IGUAL                   VALUE 'I'.
+      110            88  WS-VALOR-ACEITO                  VALUE 'A'.
+      111            88  WS-VALOR-FORA                    VALUE 'F'.
+      112 
+      113        01  WS-CONTADORES.
+      114            05  WS-QTD-LOG-LIDOS       PIC 9(07) VALUE ZERO.
+      115            05  WS-QTD-LOG-USADOS      PIC 9(07) VALUE ZERO.
+      116            05  WS-QTD-DETALHES        PIC 9(07) VALUE ZERO.
+      117            05  WS-QTD-CASADAS         PIC 9(07) VALUE ZERO.
+      118            05  WS-QTD-DIF-ACEITA      PIC 9(07) VALUE ZERO.
+      119            05  WS-QTD-DIF-FORA        PIC 9(07) VALUE ZERO.
+      120            05  WS-QTD-SEM-AUT         PIC 9(07) VALUE ZERO.
+      121            05  WS-QTD-DUPLICADAS      PIC 9(07) VALUE ZERO.
+      122            05  WS-QTD-TARDIAS         PIC 9(07) VALUE ZERO.
+      123            05  WS-QTD-AUT-PENDENTE    PIC 9(07) VALUE ZERO.
+      124            05  WS-QTD-AUT-EXPIRADA    PIC 9(07) VALUE ZERO.
+      125            05  WS-QTD-LANCAMENTOS     PIC 9(07) VALUE ZERO.
+      126            05  WS-QTD-FATURA          PIC 9(07) VALUE ZERO.
+      127            05  WS-QTD-EXCECOES        PIC 9(07) VALUE ZERO.
+      128            05  WS-QTD-ESPERADA        PIC 9(07) VALUE ZERO.
+      129        01  WS-VALOR-LANCADO           PIC 9(11)V99 VALUE ZERO.
+      130        01  WS-VALOR-EDITADO           PIC Z,ZZZ,ZZZ,ZZ9.99.
+      131 
+      132        01  WS-CARTAO-ABERTO           PIC X(16).
+      133        01  WS-CARTAO-MASC             PIC X(16).
+      134 
+      135        PROCEDURE DIVISION.
+      136        0000-PRINCIPAL.
+      137            PERFORM 1000-INICIALIZAR THRU 1000-FIM-INICIALIZAR
+      138            PERFORM 2000-CASAR       THRU 2000-FIM-CASAR
+      139               UNTIL WS-CHAVE-AUT = HIGH-VALUES
+      140                 AND WS-CHAVE-CLR = HIGH-VALUES
+      141            PERFORM 3000-FINALIZAR   THRU 3000-FIM-FINALIZAR
+      142            STOP RUN.
+      143 
+      144        1000-INICIALIZAR.
+      145       *    PRIMEIRA PASSADA: SO CONFERE OS TOTAIS DE CONTROLE
+      146            PERFORM 1100-CONFERIR-TRAILERS
+      147               THRU 1100-FIM-CONFERIR-TRAILERS
+      148            IF WS-TOTAIS-ERRADOS
+      149               DISPLAY 'CICCLEAR - TOTAIS DO TRAILER NAO CONFEREM: '
+      150                       'ARQUIVO NAO PROCESSADO'
+      151               MOVE 8 TO RETURN-CODE
+      152               STOP RUN
+      153            END-IF
+      154 
+      155       *    SEGUNDA PASSADA: O PROCESSAMENTO
+      156            OPEN INPUT CLEARING
+      157            IF NOT WS-FS-CLR-OK
+      158               DISPLAY 'CICCLEAR - ERRO DE OPEN CLEARIN FS: '
+      159                       WS-FS-CLEARING
+      160               PERFORM 9900-ENCERRAR-COM-ERRO
+      161            END-IF
+      162            OPEN INPUT LOG-AUTORIZ
+      163            IF NOT WS-FS-LOG-OK
+      164               DISPLAY 'CICCLEAR - ERRO DE OPEN AUTLOGIN FS: ' WS-FS-LOG
+      165               PERFORM 9900-ENCERRAR-COM-ERRO
+      166            END-IF
+      167            OPEN OUTPUT LANCAMENTOS
+      168            IF NOT WS-FS-LAN-OK
+      169               DISPLAY 'CICCLEAR - ERRO DE OPEN LANCOUT FS: '
+      170                       WS-FS-LANCAMENTO
+      171               PERFORM 9900-ENCERRAR-COM-ERRO
+      172            END-IF
+      173            OPEN OUTPUT TRANS-FATURA
+      174            IF NOT WS-FS-FAT-OK
+      175               DISPLAY 'CICCLEAR - ERRO DE OPEN FATOUT FS: '
+      176                       WS-FS-FATURA
+      177               PERFORM 9900-ENCERRAR-COM-ERRO
+      178            END-IF
+      179            OPEN OUTPUT EXCECOES
+      180            IF NOT WS-FS-EXC-OK
+      181               DISPLAY 'CICCLEAR - ERRO DE OPEN EXCECOUT FS: '
+      182                       WS-FS-EXCECAO
+      183               PERFORM 9900-ENCERRAR-COM-ERRO
+      184            END-IF
+      185 
+      186            SET WS-AUTORIZACAO-LIVRE TO TRUE
+      187            PERFORM 8100-LER-AUTORIZACAO THRU 8100-FIM-LER-AUTORIZACAO
+      188            PERFORM 8200-LER-APRESENTACAO
+      189               THRU 8200-FIM-LER-APRESENTACAO
+      190            .
+      191        1000-FIM-INICIALIZAR.
+      192            EXIT.
+      193 
+      194        1100-CONFERIR-TRAILERS.
+      195            INITIALIZE WS-CONTROLE
+      196            MOVE 'A' TO WS-CTL-BANDEIRA(1)
+      197            MOVE 'B' TO WS-CTL-BANDEIRA(2)
+      198            MOVE 'N' TO WS-CTL-TEM-TRAILER(1) WS-CTL-TEM-TRAILER(2)
+      199            SET WS-TOTAIS-OK TO TRUE
+      200            OPEN INPUT CLEARING
+      201            IF NOT WS-FS-CLR-OK
+      202               DISPLAY 'CICCLEAR - ERRO DE OPEN CLEARIN FS: '
+      203                       WS-FS-CLEARING
+      204               PERFORM 9900-ENCERRAR-COM-ERRO
+      205            END-IF
+      206            READ CLEARING
+      207            PERFORM UNTIL WS-FS-CLR-FIM
+      208               EVALUATE TRUE
+      209                  WHEN CL-HEADER
+      210                     MOVE CL-H-DATA-PROC TO WS-DATA-PROCESSAMENTO
+      211                  WHEN CL-DETALHE
+      212                     SET IX-CTL TO 1
+      213                     SEARCH WS-CTL-ITEM
+      214                        AT END
+      215                           DISPLAY 'CICCLEAR - BANDEIRA DESCONHECIDA: '
+      216                                   CL-BANDEIRA
+      217                           SET WS-TOTAIS-ERRADOS TO TRUE
+      218                        WHEN WS-CTL-BANDEIRA(IX-CTL) = CL-BANDEIRA
+      219                           ADD 1        TO WS-CTL-QTD-DET(IX-CTL)
+      220                           ADD CL-VALOR TO WS-CTL-VALOR-DET(IX-CTL)
+      221                     END-SEARCH
+      222                  WHEN CL-TRAILER
+      223                     SET IX-CTL TO 1
+      224                     SEARCH WS-CTL-ITEM
+      225                        AT END
+      226                           SET WS-TOTAIS-ERRADOS TO TRUE
+      227                        WHEN WS-CTL-BANDEIRA(IX-CTL) = CL-T-BANDEIRA
+      228                           MOVE CL-T-QTD   TO WS-CTL-QTD-TRL(IX-CTL)
+      229                           MOVE CL-T-VALOR TO WS-CTL-VALOR-TRL(IX-CTL)
+      230                           MOVE 'S'        TO WS-CTL-TEM-TRAILER(IX-CTL)
+      231                     END-SEARCH
+      232               END-EVALUATE
+      233               READ CLEARING
+      234            END-PERFORM
+      235            CLOSE CLEARING
+      236 
+      237       *    A ESCREVER (MAO NA MASSA): PARA CADA BANDEIRA (IX-CTL DE 1 A 
+      238       *    MOSTRAR A QUANTIDADE DOS DETALHES E A DO TRAILER E MARCAR
+      239       *    WS-TOTAIS-ERRADOS SE NAO HOUVE TRAILER OU SE A QUANTIDADE OU 
+      240       *    VALOR NAO BATEM. COM ISSO, UM ARQUIVO ERRADO NAO E PROCESSADO
+      241            DISPLAY 'CICCLEAR - DATA DE PROCESSAMENTO: '
+      242                    WS-DATA-PROCESSAMENTO
+      243            .
+      244        1100-FIM-CONFERIR-TRAILERS.
+      245            EXIT.
+      246 
+      247        2000-CASAR.
+      248       *    A ESCREVER (AO VIVO): O BALANCE LINE ENTRE WS-CHAVE-AUT E
+      249       *    WS-CHAVE-CLR. IGUAIS: SE A AUTORIZACAO JA FOI CASADA, 2400-
+      250       *    DUPLICADA; SENAO, MARCAR CASADA E 2100-CASADA; LER SO A
+      251       *    APRESENTACAO. AUT MENOR: SE LIVRE, 2500-SEM-APRESENTACAO; LIB
+      252       *    E LER A AUTORIZACAO. CLR MENOR: 2300-SEM-AUTORIZACAO E LER A
+      253       *    APRESENTACAO. ENQUANTO ISSO NAO EXISTE, O PROGRAMA TERMINA NA
+      254       *    PRIMEIRA VOLTA, COM RC 16 (CLASSES NAO FECHAM).
+      255            
+      256            EVALUATE TRUE 
+      257               WHEN WS-CHAVE-AUT = WS-CHAVE-CLR 
+      258                  IF WS-AUTORIZACAO-CASADA
+      259                     PERFORM 2400-DUPLICADA THRU 2400-FIM-DUPLICADA
+      260                   ELSE 
+      261                      SET WS-AUTORIZACAO-CASADA TO TRUE 
+      262                      PERFORM 2100-CASADA THRU 2100-FIM-CASADA
+      263                   END-IF
+      264                   PERFORM 8200-LER-APRESENTACAO 
+      265                        THRU 8200-FIM-LER-APRESENTACAO
+      266               WHEN WS-CHAVE-AUT < WS-CHAVE-CLR
+      267                   IF WS-AUTORIZACAO-LIVRE
+      268                     PERFORM 2500-SEM-APRESENTACAO
+      269                        THRU 2500-FIM-SEM-APRESENTACAO
+      270                   END-IF
+      271                   SET WS-AUTORIZACAO-LIVRE TO TRUE
+      272 
+      273                   PERFORM 8100-LER-AUTORIZACAO
+      274                     THRU 8100-FIM-LER-AUTORIZACAO
+      275               WHEN OTHER
+      276                  PERFORM 2300-SEM-AUTORIZACAO
+      277                     THRU 2300-FIM-SEM-AUTORIZACAO
+      278                   PERFORM  8200-LER-APRESENTACAO
+      279                      THRU 8200-FIM-LER-APRESENTACAO
+      280            END-EVALUATE
+      281            .
+      282        2000-FIM-CASAR.
+      283            EXIT.
+      284 
+      285        2100-CASADA.
+      286            PERFORM 2200-CONFERIR-VALOR THRU 2200-FIM-CONFERIR-VALOR
+      287            EVALUATE TRUE
+      288               WHEN WS-VALOR-IGUAL
+      289                  ADD 1 TO WS-QTD-CASADAS
+      290                  PERFORM 7000-MONTAR-LANCAMENTO
+      291                     THRU 7000-FIM-MONTAR-LANCAMENTO
+      292                  PERFORM 7050-GRAVAR-LANCAMENTO
+      293                     THRU 7050-FIM-GRAVAR-LANCAMENTO
+      294               WHEN WS-VALOR-ACEITO
+      295                  ADD 1 TO WS-QTD-DIF-ACEITA
+      296                  PERFORM 7000-MONTAR-LANCAMENTO
+      297                     THRU 7000-FIM-MONTAR-LANCAMENTO
+      298                  SET LC-DIFERENCA-ACEITA TO TRUE
+      299                  PERFORM 7050-GRAVAR-LANCAMENTO
+      300                     THRU 7050-FIM-GRAVAR-LANCAMENTO
+      301               WHEN WS-VALOR-FORA
+      302       *          NAO LANCA: A DIFERENCA VAI PARA ANALISE
+      303                  ADD 1 TO WS-QTD-DIF-FORA
+      304                  MOVE SPACES TO REG-EXCECAO
+      305                  SET EX-DIFERENCA-FORA TO TRUE
+      306                  MOVE 'VALOR APRESENTADO FORA DA TOLERANCIA'
+      307                                        TO EX-DESCRICAO
+      308                  PERFORM 7100-GRAVAR-EXCECAO-CLR
+      309                     THRU 7100-FIM-GRAVAR-EXCECAO-CLR
+      310            END-EVALUATE
+      311            .
+      312        2100-FIM-CASADA.
+      313            EXIT.
+      314 
+      315        2200-CONFERIR-VALOR.
+      316       *    A ESCREVER (MAO NA MASSA): A REGRA DE TOLERANCIA DO PROJETO.
+      317       *    MENOR QUE O AUTORIZADO: ACEITO. MAIOR: SO NO HOTEL (MCC 7011,
+      318       *    15%) E NO RESTAURANTE (MCC 5812, ATE 20%). HOJE SO O VALOR IG
+      319       *    PASSA: QUALQUER DIFERENCA VAI PARA A EXCECAO.
+      320            IF CL-VALOR = LG-VALOR
+      321               SET WS-VALOR-IGUAL TO TRUE
+      322            ELSE
+      323               SET WS-VALOR-FORA  TO TRUE
+      324            END-IF
+      325            .
+      326        2200-FIM-CONFERIR-VALOR.
+      327            EXIT.
+      328 
+      329        2300-SEM-AUTORIZACAO.
+      330       *    A BANDEIRA COBRA DO EMISSOR MESMO ASSIM: LANCA E REGISTRA
+      331       *    PARA UMA POSSIVEL DISPUTA (SEM AUTORIZACAO)
+      332            ADD 1 TO WS-QTD-SEM-AUT
+      333            PERFORM 7000-MONTAR-LANCAMENTO
+      334               THRU 7000-FIM-MONTAR-LANCAMENTO
+      335            SET LC-SEM-AUTORIZACAO TO TRUE
+      336            PERFORM 7050-GRAVAR-LANCAMENTO
+      337               THRU 7050-FIM-GRAVAR-LANCAMENTO
+      338            MOVE SPACES TO REG-EXCECAO
+      339            SET EX-SEM-AUTORIZACAO TO TRUE
+      340            MOVE 'APRESENTACAO SEM AUTORIZACAO' TO EX-DESCRICAO
+      341            PERFORM 7100-GRAVAR-EXCECAO-CLR
+      342               THRU 7100-FIM-GRAVAR-EXCECAO-CLR
+      343            .
+      344        2300-FIM-SEM-AUTORIZACAO.
+      345            EXIT.
+      346 
+      347        2400-DUPLICADA.
+      348       *    TAMBEM E LANCADA (A BANDEIRA LIQUIDA AS DUAS) E REGISTRADA
+      349            ADD 1 TO WS-QTD-DUPLICADAS
+      350            PERFORM 7000-MONTAR-LANCAMENTO
+      351               THRU 7000-FIM-MONTAR-LANCAMENTO
+      352            SET LC-DUPLICADA TO TRUE
+      353            PERFORM 7050-GRAVAR-LANCAMENTO
+      354               THRU 7050-FIM-GRAVAR-LANCAMENTO
+      355            MOVE SPACES TO REG-EXCECAO
+      356            SET EX-DUPLICADA TO TRUE
+      357            MOVE 'APRESENTACAO DUPLICADA DA MESMA AUTORIZ.'
+      358                                        TO EX-DESCRICAO
+      359            PERFORM 7100-GRAVAR-EXCECAO-CLR
+      360               THRU 7100-FIM-GRAVAR-EXCECAO-CLR
+      361            .
+      362        2400-FIM-DUPLICADA.
+      363            EXIT.
+      364 
+      365        2500-SEM-APRESENTACAO.
+      366       *    AUTORIZADA E NAO APRESENTADA. DEPOIS DE 7 DIAS (REGRA
+      367       *    FICTICIA) A AUTORIZACAO EXPIRA E O LIMITE DEVE SER LIBERADO
+      368            COMPUTE WS-DIAS = FUNCTION INTEGER-OF-DATE
+      369                              (WS-DATA-PROCESSAMENTO)
+      370                            - FUNCTION INTEGER-OF-DATE(LG-DATA)
+      371            MOVE SPACES TO REG-EXCECAO
+      372            SET EX-AUT-SEM-APRESENTACAO TO TRUE
+      373            IF WS-DIAS > WS-PRAZO-EXPIRACAO
+      374               ADD 1 TO WS-QTD-AUT-EXPIRADA
+      375               MOVE 'AUTORIZACAO EXPIRADA: LIBERAR LIMITE'
+      376                                        TO EX-DESCRICAO
+      377            ELSE
+      378               ADD 1 TO WS-QTD-AUT-PENDENTE
+      379               MOVE 'AUTORIZACAO AINDA SEM APRESENTACAO'
+      380                                        TO EX-DESCRICAO
+      381            END-IF
+      382            MOVE LG-NUM-CARTAO          TO EX-NUM-CARTAO
+      383            MOVE LG-COD-AUTORIZACAO     TO EX-COD-AUTORIZACAO
+      384            MOVE LG-DATA                TO EX-DATA-COMPRA
+      385            MOVE ZERO                   TO EX-VALOR-APRESENTADO
+      386            MOVE LG-VALOR               TO EX-VALOR-AUTORIZADO
+      387            MOVE WS-DIAS                TO EX-DIAS
+      388            PERFORM 7200-GRAVAR-EXCECAO THRU 7200-FIM-GRAVAR-EXCECAO
+      389            .
+      390        2500-FIM-SEM-APRESENTACAO.
+      391            EXIT.
+      392 
+      393        3000-FINALIZAR.
+      394            CLOSE LOG-AUTORIZ CLEARING LANCAMENTOS TRANS-FATURA EXCECOES
+      395            DISPLAY 'CICCLEAR - AUTORIZACOES LIDAS .: ' WS-QTD-LOG-LIDOS
+      396            DISPLAY 'CICCLEAR -   USADAS NO CASAMENTO: '
+      397                    WS-QTD-LOG-USADOS
+      398            DISPLAY 'CICCLEAR - APRESENTACOES LIDAS : ' WS-QTD-DETALHES
+      399            DISPLAY 'CICCLEAR -   CASADAS ..........: ' WS-QTD-CASADAS
+      400            DISPLAY 'CICCLEAR -   DIFERENCA ACEITA .: ' WS-QTD-DIF-ACEITA
+      401            DISPLAY 'CICCLEAR -   DIFERENCA FORA ...: ' WS-QTD-DIF-FORA
+      402            DISPLAY 'CICCLEAR -   SEM AUTORIZACAO ..: ' WS-QTD-SEM-AUT
+      403            DISPLAY 'CICCLEAR -   DUPLICADAS .......: ' WS-QTD-DUPLICADAS
+      404            DISPLAY 'CICCLEAR -   (TARDIAS) ........: ' WS-QTD-TARDIAS
+      405            DISPLAY 'CICCLEAR - AUTORIZ. PENDENTES .: '
+      406                    WS-QTD-AUT-PENDENTE
+      407            DISPLAY 'CICCLEAR - AUTORIZ. EXPIRADAS .: '
+      408                    WS-QTD-AUT-EXPIRADA
+      409            DISPLAY 'CICCLEAR - LANCAMENTOS ........: '
+      410                    WS-QTD-LANCAMENTOS
+      411            MOVE WS-VALOR-LANCADO TO WS-VALOR-EDITADO
+      412            DISPLAY 'CICCLEAR -   VALOR LANCADO ....: ' WS-VALOR-EDITADO
+      413            DISPLAY 'CICCLEAR -   PARA A FATURA ....: ' WS-QTD-FATURA
+      414            DISPLAY 'CICCLEAR - EXCECOES GRAVADAS ..: ' WS-QTD-EXCECOES
+      415       *    CONFERENCIA 1: CADA APRESENTACAO CAIU EM UMA CLASSE
+      416            COMPUTE WS-QTD-ESPERADA = WS-QTD-CASADAS + WS-QTD-DIF-ACEITA
+      417                    + WS-QTD-DIF-FORA + WS-QTD-SEM-AUT
+      418                    + WS-QTD-DUPLICADAS
+      419            IF WS-QTD-ESPERADA NOT = WS-QTD-DETALHES
+      420               DISPLAY 'CICCLEAR - CLASSES NAO FECHAM COM AS LIDAS'
+      421               MOVE 16 TO RETURN-CODE
+      422            ELSE
+      423       *       CONFERENCIA 2: SO A DIFERENCA FORA DA TOLERANCIA NAO LANCA
+      424               IF WS-QTD-LANCAMENTOS NOT =
+      425                  WS-QTD-DETALHES - WS-QTD-DIF-FORA
+      426                  DISPLAY 'CICCLEAR - LANCAMENTOS NAO FECHAM'
+      427                  MOVE 16 TO RETURN-CODE
+      428               ELSE
+      429                  IF WS-QTD-EXCECOES > ZERO
+      430                     MOVE 4 TO RETURN-CODE
+      431                  ELSE
+      432                     MOVE 0 TO RETURN-CODE
+      433                  END-IF
+      434               END-IF
+      435            END-IF
+      436            .
+      437        3000-FIM-FINALIZAR.
+      438            EXIT.
+      439 
+      440        7000-MONTAR-LANCAMENTO.
+      441            MOVE SPACES                 TO REG-LANCAMENTO
+      442            MOVE CL-NUM-CARTAO          TO LC-NUM-CARTAO
+      443            MOVE CL-COD-AUTORIZACAO     TO LC-COD-AUTORIZACAO
+      444            MOVE CL-RRN                 TO LC-RRN
+      445            MOVE CL-DATA-COMPRA         TO LC-DATA-COMPRA
+      446            MOVE CL-VALOR               TO LC-VALOR
+      447            IF WS-CHAVE-AUT = WS-CHAVE-CLR
+      448               MOVE LG-VALOR            TO LC-VALOR-AUTORIZADO
+      449            ELSE
+      450               MOVE ZERO                TO LC-VALOR-AUTORIZADO
+      451            END-IF
+      452            MOVE CL-MCC                 TO LC-MCC
+      453            MOVE CL-PAIS                TO LC-PAIS
+      454            MOVE CL-MODO-ENTRADA        TO LC-MODO-ENTRADA
+      455            MOVE CL-ECI                 TO LC-ECI
+      456            MOVE CL-RECORRENTE          TO LC-RECORRENTE
+      457            MOVE CL-PRODUTO             TO LC-PRODUTO
+      458            MOVE CL-IRD                 TO LC-IRD
+      459            MOVE CL-BANDEIRA            TO LC-BANDEIRA
+      460            MOVE CL-ESTABELECIMENTO     TO LC-ESTABELECIMENTO
+      461            MOVE WS-DATA-PROCESSAMENTO  TO LC-DATA-PROCESSAMENTO
+      462            SET LC-CASADA               TO TRUE
+      463            MOVE 'N'                    TO LC-TARDIA
+      464       *    APRESENTACAO TARDIA: MAIS DE 10 DIAS ENTRE A COMPRA E O
+      465       *    PROCESSAMENTO (REGRA FICTICIA). LANCA E REGISTRA
+      466            COMPUTE WS-DIAS = FUNCTION INTEGER-OF-DATE
+      467                              (WS-DATA-PROCESSAMENTO)
+      468                            - FUNCTION INTEGER-OF-DATE(CL-DATA-COMPRA)
+      469            IF WS-DIAS > WS-PRAZO-APRESENTACAO
+      470               SET LC-APRESENTACAO-TARDIA TO TRUE
+      471            END-IF
+      472            ADD 1                       TO WS-QTD-LANCAMENTOS
+      473            ADD CL-VALOR                TO WS-VALOR-LANCADO
+      474       *    O LANCAMENTO SO E GRAVADO NO 7050, DEPOIS QUE O PARAGRAFO
+      475       *    QUE CHAMOU ESTE DEFINE A SITUACAO
+      476            .
+      477        7000-FIM-MONTAR-LANCAMENTO.
+      478            EXIT.
+      479 
+      480        7050-GRAVAR-LANCAMENTO.
+      481       *    GRAVA O LANCAMENTO (JA COM A SITUACAO), A TRANSACAO PARA A
+      482       *    FATURA (SO PRODUTO CREDITO) E, SE TARDIA, A EXCECAO
+      483            WRITE REG-LANCAMENTO
+      484            IF NOT WS-FS-LAN-OK
+      485               DISPLAY 'CICCLEAR - ERRO DE WRITE NO LANCOUT FS: '
+      486                       WS-FS-LANCAMENTO
+      487               PERFORM 9900-ENCERRAR-COM-ERRO
+      488            END-IF
+      489            IF CL-CREDITO
+      490               PERFORM 7300-GRAVAR-FATURA THRU 7300-FIM-GRAVAR-FATURA
+      491            END-IF
+      492            IF LC-APRESENTACAO-TARDIA
+      493               ADD 1 TO WS-QTD-TARDIAS
+      494               MOVE SPACES TO REG-EXCECAO
+      495               SET EX-TARDIA TO TRUE
+      496               MOVE 'APRESENTACAO TARDIA (MAIS DE 10 DIAS)'
+      497                                        TO EX-DESCRICAO
+      498               PERFORM 7100-GRAVAR-EXCECAO-CLR
+      499                  THRU 7100-FIM-GRAVAR-EXCECAO-CLR
+      500            END-IF
+      501            .
+      502        7050-FIM-GRAVAR-LANCAMENTO.
+      503            EXIT.
+      504 
+      505        7100-GRAVAR-EXCECAO-CLR.
+      506       *    EXCECAO A PARTIR DA APRESENTACAO ATUAL
+      507            MOVE CL-NUM-CARTAO          TO EX-NUM-CARTAO
+      508            MOVE CL-COD-AUTORIZACAO     TO EX-COD-AUTORIZACAO
+      509            MOVE CL-RRN                 TO EX-RRN
+      510            MOVE CL-DATA-COMPRA         TO EX-DATA-COMPRA
+      511            MOVE CL-VALOR               TO EX-VALOR-APRESENTADO
+      512            IF WS-CHAVE-AUT = WS-CHAVE-CLR
+      513               MOVE LG-VALOR            TO EX-VALOR-AUTORIZADO
+      514            ELSE
+      515               MOVE ZERO                TO EX-VALOR-AUTORIZADO
+      516            END-IF
+      517            COMPUTE WS-DIAS = FUNCTION INTEGER-OF-DATE
+      518                              (WS-DATA-PROCESSAMENTO)
+      519                            - FUNCTION INTEGER-OF-DATE(CL-DATA-COMPRA)
+      520            MOVE WS-DIAS                TO EX-DIAS
+      521            MOVE CL-BANDEIRA            TO EX-BANDEIRA
+      522            PERFORM 7200-GRAVAR-EXCECAO THRU 7200-FIM-GRAVAR-EXCECAO
+      523            .
+      524        7100-FIM-GRAVAR-EXCECAO-CLR.
+      525            EXIT.
+      526 
+      527        7200-GRAVAR-EXCECAO.
+      528            WRITE REG-EXCECAO
+      529            IF NOT WS-FS-EXC-OK
+      530               DISPLAY 'CICCLEAR - ERRO DE WRITE NO EXCECOUT FS: '
+      531                       WS-FS-EXCECAO
+      532               PERFORM 9900-ENCERRAR-COM-ERRO
+      533            END-IF
+      534            ADD 1 TO WS-QTD-EXCECOES
+      535       *    NO SYSOUT, O CARTAO APARECE SEMPRE MASCARADO
+      536            MOVE EX-NUM-CARTAO TO WS-CARTAO-ABERTO
+      537            PERFORM 9800-MASCARAR-CARTAO
+      538            DISPLAY 'CICCLEAR - EXCECAO ' EX-TIPO ' ' WS-CARTAO-MASC
+      539                    ' ' EX-DESCRICAO
+      540            .
+      541        7200-FIM-GRAVAR-EXCECAO.
+      542            EXIT.
+      543 
+      544        7300-GRAVAR-FATURA.
+      545       *    A TRANSACAO VAI PARA A FATURA NOTURNA NO LAYOUT QUE ELA JA
+      546       *    CONHECE (CPTRANS): O ARQUIVO "RECEBIDO DA BANDEIRA" NASCE AQU
+      547            MOVE SPACES                 TO REG-TRANSACAO
+      548            MOVE CL-NUM-CARTAO          TO TR-NUM-CARTAO
+      549            MOVE CL-DATA-COMPRA         TO TR-DATA-TRANSACAO
+      550            MOVE ZERO                   TO TR-HORA-TRANSACAO
+      551            MOVE CL-VALOR               TO TR-VALOR
+      552            MOVE CL-MCC                 TO TR-MCC
+      553            MOVE CL-PAIS                TO TR-PAIS
+      554            MOVE CL-COD-AUTORIZACAO     TO TR-COD-AUTORIZACAO
+      555            SET TR-APROVADA             TO TRUE
+      556            MOVE CL-ESTABELECIMENTO     TO TR-ESTABELECIMENTO
+      557            WRITE REG-TRANSACAO
+      558            IF NOT WS-FS-FAT-OK
+      559               DISPLAY 'CICCLEAR - ERRO DE WRITE NO FATOUT FS: '
+      560                       WS-FS-FATURA
+      561               PERFORM 9900-ENCERRAR-COM-ERRO
+      562            END-IF
+      563            ADD 1 TO WS-QTD-FATURA
+      564            .
+      565        7300-FIM-GRAVAR-FATURA.
+      566            EXIT.
+      567 
+      568        8100-LER-AUTORIZACAO.
+      569       *    SO ENTRAM NO CASAMENTO AS AUTORIZACOES DE MENSAGEM DUPLA
+      570       *    (0100 E O AVISO 0120) APROVADAS E NAO REVERTIDAS. O 0200 E
+      571       *    MENSAGEM UNICA: NAO TEM CLEARING
+      572            MOVE SPACES TO WS-CHAVE-AUT
+      573            PERFORM UNTIL WS-CHAVE-AUT NOT = SPACES
+      574               READ LOG-AUTORIZ
+      575                  AT END
+      576                     MOVE HIGH-VALUES TO WS-CHAVE-AUT
+      577                  NOT AT END
+      578                     ADD 1 TO WS-QTD-LOG-LIDOS
+      579                     IF LG-APROVADA AND NOT LG-REVERTIDA
+      580                        AND (LG-MTI-PEDIDO = '0100' OR '0120')
+      581                        ADD 1 TO WS-QTD-LOG-USADOS
+      582                        MOVE LG-NUM-CARTAO      TO WS-CA-CARTAO
+      583                        MOVE LG-COD-AUTORIZACAO TO WS-CA-CODIGO
+      584                     END-IF
+      585               END-READ
+      586               IF NOT WS-FS-LOG-OK AND NOT WS-FS-LOG-FIM
+      587                  DISPLAY 'CICCLEAR - ERRO DE READ AUTLOGIN FS: '
+      588                          WS-FS-LOG
+      589                  PERFORM 9900-ENCERRAR-COM-ERRO
+      590               END-IF
+      591            END-PERFORM
+      592            .
+      593        8100-FIM-LER-AUTORIZACAO.
+      594            EXIT.
+      595 
+      596        8200-LER-APRESENTACAO.
+      597       *    PULA HEADERS E TRAILERS: SO OS DETALHES ENTRAM NO CASAMENTO
+      598            MOVE SPACES TO WS-CHAVE-CLR
+      599            PERFORM UNTIL WS-CHAVE-CLR NOT = SPACES
+      600               READ CLEARING
+      601                  AT END
+      602                     MOVE HIGH-VALUES TO WS-CHAVE-CLR
+      603                  NOT AT END
+      604                     IF CL-DETALHE
+      605                        ADD 1 TO WS-QTD-DETALHES
+      606                        MOVE CL-NUM-CARTAO      TO WS-CC-CARTAO
+      607                        MOVE CL-COD-AUTORIZACAO TO WS-CC-CODIGO
+      608                     END-IF
+      609               END-READ
+      610               IF NOT WS-FS-CLR-OK AND NOT WS-FS-CLR-FIM
+      611                  DISPLAY 'CICCLEAR - ERRO DE READ CLEARIN FS: '
+      612                          WS-FS-CLEARING
+      613                  PERFORM 9900-ENCERRAR-COM-ERRO
+      614               END-IF
+      615            END-PERFORM
+      616            .
+      617        8200-FIM-LER-APRESENTACAO.
+      618            EXIT.
+      619 
+      620            COPY CPMASCAR.
+      621 
+      622        9900-ENCERRAR-COM-ERRO.
+      623       *    ENCERRA COM RC 16 PARA IMPEDIR OS STEPS SEGUINTES
+      624            MOVE 16 TO RETURN-CODE
+      625            STOP RUN
+      626            .

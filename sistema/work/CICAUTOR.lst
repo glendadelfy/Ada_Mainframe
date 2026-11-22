@@ -1,4 +1,4 @@
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0001
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0001
 
 LINE    PG/LN  A...B............................................................
 
@@ -54,7 +54,7 @@ LINE    PG/LN  A...B............................................................
 000007C       *================================================================*
 000008C        01  REG-CONTA.
 000009C            05  CT-NUM-CARTAO          PIC X(16).
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0002
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0002
 
 LINE    PG/LN  A...B............................................................
 
@@ -110,7 +110,7 @@ LINE    PG/LN  A...B............................................................
 000032C       *    DE 18 - MCC
 000033C            05  PD-MCC                 PIC 9(04).
 000034C       *    DE 22 - MODO DE ENTRADA (SIMPLIFICADO EM 2 POSICOES)
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0003
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0003
 
 LINE    PG/LN  A...B............................................................
 
@@ -166,7 +166,7 @@ LINE    PG/LN  A...B............................................................
 000021C            05  LG-COD-AUTORIZACAO     PIC X(06).
 000022C            05  LG-RESPOSTA            PIC X(02).
 000023C                88  LG-APROVADA                  VALUE '00'.
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0004
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0004
 
 LINE    PG/LN  A...B............................................................
 
@@ -222,7 +222,7 @@ LINE    PG/LN  A...B............................................................
 000090
 000091        *--- AUTORIZACOES APROVADAS (PARA ACHAR A ORIGINAL NA REVERSAO) -*
 000092         01  WS-MAX-LOG                 PIC 9(04) VALUE 2000.
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0005
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0005
 
 LINE    PG/LN  A...B............................................................
 
@@ -278,7 +278,7 @@ LINE    PG/LN  A...B............................................................
 000142             OPEN INPUT CONTAS-ENTRADA
 000143             IF NOT WS-FS-CON-OK
 000144                DISPLAY 'CICAUTOR - ERRO DE OPEN CONTAS FS: ' WS-FS-CONTAS
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0006
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0006
 
 LINE    PG/LN  A...B............................................................
 
@@ -334,7 +334,7 @@ LINE    PG/LN  A...B............................................................
 000194         1100-FIM-CARREGAR-CONTAS.
 000195             EXIT.
 000196
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0007
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0007
 
 LINE    PG/LN  A...B............................................................
 
@@ -390,7 +390,7 @@ LINE    PG/LN  A...B............................................................
 000246         2200-DECIDIR.
 000247        *    RESPOSTA: 0110 PARA O 0100 E 0210 PARA O 0200
 000248             IF PD-PEDIDO-DUPLA
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0008
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0008
 
 LINE    PG/LN  A...B............................................................
 
@@ -446,7 +446,7 @@ LINE    PG/LN  A...B............................................................
 000298                   ADD 1 TO WS-QTD-61
 000299
 000300                WHEN PD-VALOR > WS-CT-DISP(IX-CT)
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0009
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0009
 
 LINE    PG/LN  A...B............................................................
 
@@ -502,7 +502,7 @@ LINE    PG/LN  A...B............................................................
 000350
 000351         2400-AVISO-STANDIN.
 000352        *    O EMISSOR NAO RESPONDEU A TEMPO: A BANDEIRA DECIDIU COM OS
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0010
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0010
 
 LINE    PG/LN  A...B............................................................
 
@@ -558,7 +558,7 @@ LINE    PG/LN  A...B............................................................
 000402                   PERFORM 9900-ENCERRAR-COM-ERRO
 000403                END-IF
 000404             END-PERFORM
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0011
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0011
 
 LINE    PG/LN  A...B............................................................
 
@@ -614,7 +614,7 @@ LINE    PG/LN  A...B............................................................
 000454         7000-FIM-GUARDAR-LOG.
 000455             EXIT.
 000456
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 18 2026 20:29:59  Page 0012
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0012
 
 LINE    PG/LN  A...B............................................................
 

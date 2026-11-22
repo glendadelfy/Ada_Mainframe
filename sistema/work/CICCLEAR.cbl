@@ -240,19 +240,34 @@
       *    VALOR NAO BATEM. COM ISSO, UM ARQUIVO ERRADO NAO E PROCESSADO.
            DISPLAY 'CICCLEAR - DATA DE PROCESSAMENTO: '
                    WS-DATA-PROCESSAMENTO
+           SET IX-CTL TO 1
+           PERFORM UNTIL IX-CTL > 2
+              DISPLAY 'BANDEIRA: '
+                    WS-CTL-BANDEIRA(IX-CTL)
+               DISPLAY 'QTD DETALHE: '
+                    WS-CTL-QTD-DET(IX-CTL)
+               DISPLAY 'QTD TRAILER: '
+                    WS-CTL-QTD-TRL(IX-CTL)
+               
+               IF WS-CTL-TEM-TRAILER(IX-CTL) NOT = 'S'
+                  SET WS-TOTAIS-ERRADOS TO TRUE
+           END-IF
+           IF WS-CTL-QTD-DET(IX-CTL)
+              NOT = WS-CTL-QTD-TRL(IX-CTL)
+              SET WS-TOTAIS-ERRADOS TO TRUE
+           END-IF  
+           IF WS-CTL-VALOR-DET(IX-CTL)
+              NOT = WS-CTL-VALOR-TRL(IX-CTL)
+              SET WS-TOTAIS-ERRADOS TO TRUE
+           END-IF
+           SET IX-CTL UP BY 1
+           END-PERFORM
+
            .
        1100-FIM-CONFERIR-TRAILERS.
            EXIT.
 
        2000-CASAR.
-      *    A ESCREVER (AO VIVO): O BALANCE LINE ENTRE WS-CHAVE-AUT E
-      *    WS-CHAVE-CLR. IGUAIS: SE A AUTORIZACAO JA FOI CASADA, 2400-
-      *    DUPLICADA; SENAO, MARCAR CASADA E 2100-CASADA; LER SO A
-      *    APRESENTACAO. AUT MENOR: SE LIVRE, 2500-SEM-APRESENTACAO; LIBERAR
-      *    E LER A AUTORIZACAO. CLR MENOR: 2300-SEM-AUTORIZACAO E LER A
-      *    APRESENTACAO. ENQUANTO ISSO NAO EXISTE, O PROGRAMA TERMINA NA
-      *    PRIMEIRA VOLTA, COM RC 16 (CLASSES NAO FECHAM).
-           
            EVALUATE TRUE 
               WHEN WS-CHAVE-AUT = WS-CHAVE-CLR 
                  IF WS-AUTORIZACAO-CASADA
@@ -264,7 +279,12 @@
                   PERFORM 8200-LER-APRESENTACAO 
                        THRU 8200-FIM-LER-APRESENTACAO
               WHEN WS-CHAVE-AUT < WS-CHAVE-CLR
+                  IF WS-AUTORIZACAO-LIVRE
+                    PERFORM 2500-SEM-APRESENTACAO
+                       THRU 2500-FIM-SEM-APRESENTACAO
+                  END-IF
                   SET WS-AUTORIZACAO-LIVRE TO TRUE
+
                   PERFORM 8100-LER-AUTORIZACAO
                     THRU 8100-FIM-LER-AUTORIZACAO
               WHEN OTHER
@@ -309,17 +329,46 @@
 
        2200-CONFERIR-VALOR.
       *    A ESCREVER (MAO NA MASSA): A REGRA DE TOLERANCIA DO PROJETO.
-      *    MENOR QUE O AUTORIZADO: ACEITO. MAIOR: SO NO HOTEL (MCC 7011, ATE
-      *    15%) E NO RESTAURANTE (MCC 5812, ATE 20%). HOJE SO O VALOR IGUAL
-      *    PASSA: QUALQUER DIFERENCA VAI PARA A EXCECAO.
+      *    MENOR QUE O AUTORIZADO: ACEITO. MAIOR: SO NO HOTEL (MCC 7011,
+      *    ATE 15%) E NO RESTAURANTE (MCC 5812, ATE 20%).
+           MOVE SPACES TO WS-RESULTADO-VALOR
            IF CL-VALOR = LG-VALOR
               SET WS-VALOR-IGUAL TO TRUE
            ELSE
-              SET WS-VALOR-FORA  TO TRUE
+              IF CL-VALOR < LG-VALOR
+                 SET WS-VALOR-ACEITO TO TRUE
+              ELSE
+                 EVALUATE CL-MCC
+
+                    WHEN 7011
+                       COMPUTE WS-LIMITE-TOLERANCIA =
+                               LG-VALOR * 1.15
+
+                       IF CL-VALOR <= WS-LIMITE-TOLERANCIA
+                          SET WS-VALOR-ACEITO TO TRUE
+                       ELSE
+                          SET WS-VALOR-FORA TO TRUE
+                       END-IF
+
+                    WHEN 5812
+                       COMPUTE WS-LIMITE-TOLERANCIA =
+                               LG-VALOR * 1.20
+
+                       IF CL-VALOR <= WS-LIMITE-TOLERANCIA
+                          SET WS-VALOR-ACEITO TO TRUE
+                       ELSE
+                          SET WS-VALOR-FORA TO TRUE
+                       END-IF
+
+                    WHEN OTHER
+                       SET WS-VALOR-FORA TO TRUE
+
+                 END-EVALUATE
+              END-IF
            END-IF
            .
+
        2200-FIM-CONFERIR-VALOR.
-           EXIT.
 
        2300-SEM-AUTORIZACAO.
       *    A BANDEIRA COBRA DO EMISSOR MESMO ASSIM: LANCA E REGISTRA

@@ -1,0 +1,23 @@
+SIM020I SORT EXECUTADO PELO GCSORT (COMPATIVEL COM DFSORT)
+ SORT FIELDS=(80,1,CH,A,78,2,CH,A,1,16,CH,A)
+
+========================================================
+GCSORT Version 01.04.00
+========================================================
+TAKE file name
+sistema\work\JOB00281_STEP040.take
+========================================================
+====================================================================
+ Total Records Number..............:        92
+ Total Records Write Sort..........:         0
+ Total Records Write Output........:        92
+====================================================================
+Start    : Sat Nov 21 19:14:39 2026
+End      : Sat Nov 21 19:14:40 2026
+Elapsed  Time 00hh 00mm 01ss 000ms
+
+GCSORT - Sort OK
+
+
+ICE054I 0 RECORDS - OUT: 92
+ICE052I 0 END OF DFSORT

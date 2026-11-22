@@ -1,0 +1,422 @@
+        1       *================================================================*
+        2       * PROGRAMA : CICLIQUI (ESQUELETO DA TURMA)                       *
+        3       * AULA     : 3 - CLEARING E SETTLEMENT (DESAFIO)                 *
+        4       * OBJETIVO : CALCULAR A LIQUIDACAO DO EMISSOR COM CADA BANDEIRA: *
+        5       *            - INTERCAMBIO DE CADA TRANSACAO PELA TAXA DO IRD    *
+        6       *              (RECEITA DO EMISSOR);                             *
+        7       *            - TARIFA DE BANDEIRA (CUSTO DO EMISSOR);            *
+        8       *            - POSICAO A PAGAR = VALOR BRUTO - INTERCAMBIO       *
+        9       *              + TARIFA, POR BANDEIRA (QUEBRA DE CONTROLE).      *
+       10       *            CONFERE O TETO REGULATORIO DO INTERCAMBIO DO DEBITO *
+       11       *            (0,50%) E DO PRE-PAGO (0,70%): TAXA ACIMA DO TETO E *
+       12       *            LIMITADA AO TETO E GERA ALERTA.                     *
+       13       * ENTRADAS : DD LANCIN   - CPLANC, FB 120, ORDENADO POR BANDEIRA *
+       14       *                          E IRD                                 *
+       15       *            DD IRDTAB   - CPIRD, FB 80, ORDENADA POR BANDEIRA E *
+       16       *                          IRD                                   *
+       17       * SAIDA    : DD LIQUIOUT - RELATORIO, FBA 133                    *
+       18       * RETORNO  : 0 = OK, 4 = HOUVE ALERTA DE TETO,                   *
+       19       *            8 = IRD NAO CADASTRADO, 16 = ERRO DE ARQUIVO        *
+       20       * A ESCREVER NA AULA 3:                                          *
+       21       * DESAFIO DO FIM DE SEMANA: 2000-PROCESSAR (QUEBRA),             *
+       22       * 2100-CALCULAR E 2200-CONFERIR-TETO                             *
+       23       *================================================================*
+       24        IDENTIFICATION DIVISION.
+       25        PROGRAM-ID. CICLIQUI.
+       26 
+       27        ENVIRONMENT DIVISION.
+       28        INPUT-OUTPUT SECTION.
+       29        FILE-CONTROL.
+       30            SELECT LANCAMENTOS ASSIGN TO LANCIN
+       31                   FILE STATUS IS WS-FS-LANCAMENTO.
+       32            SELECT TABELA-IRD  ASSIGN TO IRDTAB
+       33                   FILE STATUS IS WS-FS-IRD.
+       34            SELECT RELATORIO   ASSIGN TO LIQUIOUT
+       35                   FILE STATUS IS WS-FS-RELATORIO.
+       36 
+       37        DATA DIVISION.
+       38        FILE SECTION.
+       39        FD  LANCAMENTOS
+       40            RECORDING MODE IS F.
+       41            COPY CPLANC.
+       42        FD  TABELA-IRD
+       43            RECORDING MODE IS F.
+       44            COPY CPIRD.
+       45        FD  RELATORIO
+       46            RECORDING MODE IS F.
+       47        01  REG-RELATORIO              PIC X(132).
+       48 
+       49        WORKING-STORAGE SECTION.
+       50        01  WS-FS-LANCAMENTO           PIC X(02).
+       51            88  WS-FS-LAN-OK                     VALUE '00'.
+       52            88  WS-FS-LAN-FIM                    VALUE '10'.
+       53        01  WS-FS-IRD                  PIC X(02).
+       54            88  WS-FS-IRD-OK                     VALUE '00'.
+       55            88  WS-FS-IRD-FIM                    VALUE '10'.
+       56        01  WS-FS-RELATORIO            PIC X(02).
+       57            88  WS-FS-REL-OK                     VALUE '00'.
+       58 
+       59       *--- TABELA DE IRD EM MEMORIA (SEARCH ALL PELA CHAVE) -----------*
+       60        01  WS-MAX-IRD                 PIC 9(03) VALUE 100.
+       61        01  WS-QTD-IRD                 PIC 9(03) VALUE ZERO.
+       62        01  WS-TABELA-IRD.
+       63            05  WS-IRD-ITEM OCCURS 100 TIMES
+       64                            ASCENDING KEY IS WS-IRD-CHAVE
+       65                            INDEXED BY IX-IRD.
+       66                10  WS-IRD-CHAVE.
+       67                    15  WS-IRD-BANDEIRA PIC X(01).
+       68                    15  WS-IRD-CODIGO   PIC X(02).
+       69                10  WS-IRD-PRODUTO     PIC X(01).
+       70                10  WS-IRD-DESCRICAO   PIC X(30).
+       71                10  WS-IRD-TAXA        PIC 9(01)V9(04).
+       72                10  WS-IRD-TARIFA      PIC 9(01)V9(04).
+       73        01  WS-CHAVE-PROCURADA.
+       74            05  WS-CP-BANDEIRA         PIC X(01).
+       75            05  WS-CP-CODIGO           PIC X(02).
+       76        01  WS-ACHOU-IRD               PIC X(01).
+       77            88  WS-IRD-ENCONTRADO                VALUE 'S'.
+       78            88  WS-IRD-NAO-ENCONTRADO            VALUE 'N'.
+       79 
+       80       *--- TETOS REGULATORIOS DO INTERCAMBIO (RESOLUCAO BCB 246/2022) -*
+       81        01  WS-TETO-DEBITO             PIC 9(01)V9(04) VALUE 0.5000.
+       82        01  WS-TETO-PRE-PAGO           PIC 9(01)V9(04) VALUE 0.7000.
+       83        01  WS-TAXA-APLICADA           PIC 9(01)V9(04).
+       84        01  WS-ACIMA-TETO              PIC X(01).
+       85            88  WS-TAXA-ACIMA-DO-TETO            VALUE 'S'.
+       86 
+       87       *--- VALORES DE UMA TRANSACAO ----------------------------------*
+       88        01  WS-VL-INTERCAMBIO          PIC 9(09)V99 VALUE ZERO.
+       89        01  WS-VL-TARIFA               PIC 9(09)V99 VALUE ZERO.
+       90 
+       91       *--- QUEBRA DE CONTROLE: BANDEIRA (MAIOR) E IRD (MENOR) ---------*
+       92        01  WS-BANDEIRA-ANTERIOR       PIC X(01).
+       93        01  WS-IRD-ANTERIOR            PIC X(02).
+       94        01  WS-ACUM-IRD.
+       95            05  WS-AI-QTD              PIC 9(07).
+       96            05  WS-AI-BRUTO            PIC 9(11)V99.
+       97            05  WS-AI-INTERCAMBIO      PIC 9(11)V99.
+       98            05  WS-AI-TARIFA           PIC 9(11)V99.
+       99            05  WS-AI-ALERTA           PIC X(01).
+      100            05  WS-AI-DESCRICAO        PIC X(30).
+      101            05  WS-AI-TAXA             PIC 9(01)V9(04).
+      102        01  WS-ACUM-BANDEIRA.
+      103            05  WS-AB-QTD              PIC 9(07).
+      104            05  WS-AB-BRUTO            PIC 9(11)V99.
+      105            05  WS-AB-INTERCAMBIO      PIC 9(11)V99.
+      106            05  WS-AB-TARIFA           PIC 9(11)V99.
+      107        01  WS-ACUM-GERAL.
+      108            05  WS-AG-QTD              PIC 9(07)    VALUE ZERO.
+      109            05  WS-AG-BRUTO            PIC 9(11)V99 VALUE ZERO.
+      110            05  WS-AG-INTERCAMBIO      PIC 9(11)V99 VALUE ZERO.
+      111            05  WS-AG-TARIFA           PIC 9(11)V99 VALUE ZERO.
+      112        01  WS-POSICAO                 PIC S9(11)V99.
+      113 
+      114        01  WS-CONTADORES.
+      115            05  WS-QTD-LIDOS           PIC 9(07) VALUE ZERO.
+      116            05  WS-QTD-SEM-IRD         PIC 9(07) VALUE ZERO.
+      117            05  WS-QTD-ACIMA-TETO      PIC 9(07) VALUE ZERO.
+      118 
+      119       *--- LINHAS DO RELATORIO ----------------------------------------*
+      120        01  WS-CAB-1.
+      121            05  FILLER                 PIC X(60) VALUE
+      122                'CICLO DO CARTAO - LIQUIDACAO DO EMISSOR POR BANDEIRA'.
+      123            05  FILLER                 PIC X(20) VALUE
+      124                '(DADOS FICTICIOS)'.
+      125        01  WS-CAB-2.
+      126            05  FILLER                 PIC X(05) VALUE 'IRD'.
+      127            05  FILLER                 PIC X(32) VALUE 'DESCRICAO'.
+      128            05  FILLER                 PIC X(09) VALUE '  TAXA %'.
+      129            05  FILLER                 PIC X(07) VALUE '    QTD'.
+      130            05  FILLER                 PIC X(18) VALUE
+      131                '      VALOR BRUTO'.
+      132            05  FILLER                 PIC X(16) VALUE
+      133                '     INTERCAMBIO'.
+      134            05  FILLER                 PIC X(16) VALUE
+      135                '    TARIFA BAND.'.
+      136            05  FILLER                 PIC X(20) VALUE '  OBS'.
+      137        01  WS-CAB-BANDEIRA.
+      138            05  FILLER                 PIC X(10) VALUE 'BANDEIRA '.
+      139            05  CBB-BANDEIRA           PIC X(01).
+      140        01  WS-LINHA-IRD.
+      141            05  LI-IRD                 PIC X(02).
+      142            05  FILLER                 PIC X(03) VALUE SPACES.
+      143            05  LI-DESCRICAO           PIC X(30).
+      144            05  FILLER                 PIC X(02) VALUE SPACES.
+      145            05  LI-TAXA                PIC 9.9999.
+      146            05  FILLER                 PIC X(02) VALUE SPACES.
+      147            05  LI-QTD                 PIC ZZ,ZZ9.
+      148            05  FILLER                 PIC X(02) VALUE SPACES.
+      149            05  LI-BRUTO               PIC ZZ,ZZZ,ZZZ,ZZ9.99.
+      150            05  FILLER                 PIC X(02) VALUE SPACES.
+      151            05  LI-INTERCAMBIO         PIC ZZZ,ZZZ,ZZ9.99.
+      152            05  FILLER                 PIC X(02) VALUE SPACES.
+      153            05  LI-TARIFA              PIC ZZZ,ZZZ,ZZ9.99.
+      154            05  FILLER                 PIC X(02) VALUE SPACES.
+      155            05  LI-OBS                 PIC X(20).
+      156        01  WS-LINHA-TOTAL.
+      157            05  LT-DESCRICAO           PIC X(46).
+      158            05  LT-QTD                 PIC ZZ,ZZ9.
+      159            05  FILLER                 PIC X(02) VALUE SPACES.
+      160            05  LT-BRUTO               PIC ZZ,ZZZ,ZZZ,ZZ9.99.
+      161            05  FILLER                 PIC X(02) VALUE SPACES.
+      162            05  LT-INTERCAMBIO         PIC ZZZ,ZZZ,ZZ9.99.
+      163            05  FILLER                 PIC X(02) VALUE SPACES.
+      164            05  LT-TARIFA              PIC ZZZ,ZZZ,ZZ9.99.
+      165        01  WS-LINHA-POSICAO.
+      166            05  LP-DESCRICAO           PIC X(46).
+      167            05  FILLER                 PIC X(08) VALUE SPACES.
+      168            05  LP-VALOR               PIC ZZ,ZZZ,ZZZ,ZZ9.99-.
+      169        01  WS-LINHA-ERRO.
+      170            05  FILLER                 PIC X(30) VALUE
+      171                'IRD NAO CADASTRADO: BANDEIRA '.
+      172            05  LE-BANDEIRA            PIC X(01).
+      173            05  FILLER                 PIC X(06) VALUE ' IRD '.
+      174            05  LE-IRD                 PIC X(02).
+      175            05  FILLER                 PIC X(08) VALUE ' RRN '.
+      176            05  LE-RRN                 PIC X(12).
+      177 
+      178        PROCEDURE DIVISION.
+      179        0000-PRINCIPAL.
+      180            PERFORM 1000-INICIALIZAR THRU 1000-FIM-INICIALIZAR
+      181            PERFORM 2000-PROCESSAR   THRU 2000-FIM-PROCESSAR
+      182               UNTIL WS-FS-LAN-FIM
+      183            PERFORM 3000-FINALIZAR   THRU 3000-FIM-FINALIZAR
+      184            STOP RUN.
+      185 
+      186        1000-INICIALIZAR.
+      187 
+      188            OPEN INPUT TABELA-IRD
+      189            IF NOT WS-FS-IRD-OK
+      190               DISPLAY 'CICLIQUI - ERRO DE OPEN IRDTAB FS: ' WS-FS-IRD
+      191               PERFORM 9900-ENCERRAR-COM-ERRO
+      192            END-IF
+      193            OPEN INPUT LANCAMENTOS
+      194            IF NOT WS-FS-LAN-OK
+      195               DISPLAY 'CICLIQUI - ERRO DE OPEN LANCIN FS: '
+      196                       WS-FS-LANCAMENTO
+      197               PERFORM 9900-ENCERRAR-COM-ERRO
+      198            END-IF
+      199            OPEN OUTPUT RELATORIO
+      200            IF NOT WS-FS-REL-OK
+      201               DISPLAY 'CICLIQUI - ERRO DE OPEN LIQUIOUT FS: '
+      202                       WS-FS-RELATORIO
+      203               PERFORM 9900-ENCERRAR-COM-ERRO
+      204            END-IF
+      205 
+      206            PERFORM 1100-CARREGAR-IRD THRU 1100-FIM-CARREGAR-IRD
+      207 
+      208            WRITE REG-RELATORIO FROM WS-CAB-1 AFTER ADVANCING PAGE
+      209            WRITE REG-RELATORIO FROM WS-CAB-2 AFTER ADVANCING 2 LINES
+      210 
+      211            PERFORM 8000-LER-LANCAMENTO THRU 8000-FIM-LER-LANCAMENTO
+      212            IF NOT WS-FS-LAN-FIM
+      213               PERFORM 2800-INICIAR-BANDEIRA
+      214                  THRU 2800-FIM-INICIAR-BANDEIRA
+      215            END-IF
+      216            .
+      217        1000-FIM-INICIALIZAR.
+      218            EXIT.
+      219 
+      220        1100-CARREGAR-IRD.
+      221            PERFORM VARYING IX-IRD FROM 1 BY 1 UNTIL IX-IRD > WS-MAX-IRD
+      222               MOVE HIGH-VALUES TO WS-IRD-CHAVE(IX-IRD)
+      223            END-PERFORM
+      224            READ TABELA-IRD
+      225            PERFORM UNTIL WS-FS-IRD-FIM
+      226               ADD 1 TO WS-QTD-IRD
+      227               IF WS-QTD-IRD > WS-MAX-IRD
+      228                  DISPLAY 'CICLIQUI - TABELA DE IRD MAIOR QUE O LIMITE'
+      229                  PERFORM 9900-ENCERRAR-COM-ERRO
+      230               END-IF
+      231               MOVE IR-BANDEIRA         TO WS-IRD-BANDEIRA(WS-QTD-IRD)
+      232               MOVE IR-CODIGO           TO WS-IRD-CODIGO(WS-QTD-IRD)
+      233               MOVE IR-PRODUTO          TO WS-IRD-PRODUTO(WS-QTD-IRD)
+      234               MOVE IR-DESCRICAO        TO WS-IRD-DESCRICAO(WS-QTD-IRD)
+      235               MOVE IR-TAXA-INTERCAMBIO TO WS-IRD-TAXA(WS-QTD-IRD)
+      236               MOVE IR-TARIFA-BANDEIRA  TO WS-IRD-TARIFA(WS-QTD-IRD)
+      237               READ TABELA-IRD
+      238            END-PERFORM
+      239            CLOSE TABELA-IRD
+      240            DISPLAY 'CICLIQUI - IRDS CARREGADOS ....: ' WS-QTD-IRD
+      241            .
+      242        1100-FIM-CARREGAR-IRD.
+      243            EXIT.
+      244 
+      245        2000-PROCESSAR.
+      246       *    A ESCREVER (DESAFIO): A QUEBRA DE CONTROLE. MUDOU A BANDEIRA:
+      247       *    FECHAR O IRD (2600), FECHAR A BANDEIRA (2700) E INICIAR A NOV
+      248       *    (2800). MUDOU SO O IRD: FECHAR O IRD (2600) E INICIAR O NOVO
+      249       *    (2900).
+      250            IF LC-BANDEIRA NOT = WS-BANDEIRA-ANTERIOR
+      251 
+      252            PERFORM 2600-FECHAR-IRD
+      253            PERFORM 2700-FECHAR-BANDEIRA
+      254            PERFORM 2800-INICIAR-BANDEIRA
+      255 
+      256            ELSE
+      257 
+      258            IF LC-IRD NOT = WS-IRD-ANTERIOR
+      259 
+      260            PERFORM 2600-FECHAR-IRD
+      261            PERFORM 2900-INICIAR-IRD
+      262 
+      263            END-IF
+      264 
+      265            END-IF
+      266 
+      267            PERFORM 2100-CALCULAR
+      268            PERFORM 8000-LER-LANCAMENTO
+      269        2000-FIM-PROCESSAR.
+      270            EXIT.
+      271 
+      272        2100-CALCULAR.
+      273       *    A ESCREVER (DESAFIO): PROCURAR O IRD DO LANCAMENTO NA TABELA
+      274       *    (SEARCH ALL PELA CHAVE BANDEIRA + IRD). NAO ACHOU: CONTAR E
+      275       *    IMPRIMIR WS-LINHA-ERRO. ACHOU: 2200-CONFERIR-TETO, CALCULAR O
+      276       *    INTERCAMBIO (TAXA APLICADA) E A TARIFA COM ROUNDED E SOMAR NO
+      277       *    ACUMULADORES DO IRD (WS-AI-...).
+      278            CONTINUE
+      279            .
+      280        2100-FIM-CALCULAR.
+      281            EXIT.
+      282 
+      283        2200-CONFERIR-TETO.
+      284       *    A ESCREVER (DESAFIO): NO DEBITO (PRODUTO D) O TETO E 0,50% E 
+      285       *    PRE-PAGO (P), 0,70%. TAXA DA TABELA ACIMA DO TETO: APLICAR O
+      286       *    TETO, CONTAR (WS-QTD-ACIMA-TETO) E MARCAR WS-AI-ALERTA = 'S'.
+      287            MOVE WS-IRD-TAXA(IX-IRD) TO WS-TAXA-APLICADA
+      288            .
+      289        2200-FIM-CONFERIR-TETO.
+      290            EXIT.
+      291 
+      292        2600-FECHAR-IRD.
+      293            IF WS-AI-QTD > ZERO
+      294               MOVE WS-IRD-ANTERIOR      TO LI-IRD
+      295               MOVE WS-AI-DESCRICAO      TO LI-DESCRICAO
+      296               MOVE WS-AI-TAXA           TO LI-TAXA
+      297               MOVE WS-AI-QTD            TO LI-QTD
+      298               MOVE WS-AI-BRUTO          TO LI-BRUTO
+      299               MOVE WS-AI-INTERCAMBIO    TO LI-INTERCAMBIO
+      300               MOVE WS-AI-TARIFA         TO LI-TARIFA
+      301               IF WS-AI-ALERTA = 'S'
+      302                  MOVE 'LIMITADA AO TETO'      TO LI-OBS
+      303               ELSE
+      304                  MOVE SPACES                  TO LI-OBS
+      305               END-IF
+      306               WRITE REG-RELATORIO FROM WS-LINHA-IRD
+      307                     AFTER ADVANCING 1 LINE
+      308               ADD WS-AI-QTD          TO WS-AB-QTD
+      309               ADD WS-AI-BRUTO        TO WS-AB-BRUTO
+      310               ADD WS-AI-INTERCAMBIO  TO WS-AB-INTERCAMBIO
+      311               ADD WS-AI-TARIFA       TO WS-AB-TARIFA
+      312            END-IF
+      313            .
+      314        2600-FIM-FECHAR-IRD.
+      315            EXIT.
+      316 
+      317        2700-FECHAR-BANDEIRA.
+      318            MOVE 'TOTAL DA BANDEIRA'   TO LT-DESCRICAO
+      319            MOVE WS-AB-QTD             TO LT-QTD
+      320            MOVE WS-AB-BRUTO           TO LT-BRUTO
+      321            MOVE WS-AB-INTERCAMBIO     TO LT-INTERCAMBIO
+      322            MOVE WS-AB-TARIFA          TO LT-TARIFA
+      323            WRITE REG-RELATORIO FROM WS-LINHA-TOTAL
+      324                  AFTER ADVANCING 2 LINES
+      325       *    O EMISSOR PAGA A BANDEIRA O BRUTO MENOS O INTERCAMBIO QUE
+      326       *    ELE RECEBE, MAIS A TARIFA QUE ELE DEVE
+      327            COMPUTE WS-POSICAO = WS-AB-BRUTO - WS-AB-INTERCAMBIO
+      328                               + WS-AB-TARIFA
+      329            MOVE 'POSICAO DO EMISSOR A PAGAR A BANDEIRA' TO LP-DESCRICAO
+      330            MOVE WS-POSICAO            TO LP-VALOR
+      331            WRITE REG-RELATORIO FROM WS-LINHA-POSICAO
+      332                  AFTER ADVANCING 1 LINE
+      333            DISPLAY 'CICLIQUI - BANDEIRA ' WS-BANDEIRA-ANTERIOR
+      334                    ' A PAGAR: ' LP-VALOR
+      335            ADD WS-AB-QTD          TO WS-AG-QTD
+      336            ADD WS-AB-BRUTO        TO WS-AG-BRUTO
+      337            ADD WS-AB-INTERCAMBIO  TO WS-AG-INTERCAMBIO
+      338            ADD WS-AB-TARIFA       TO WS-AG-TARIFA
+      339            .
+      340        2700-FIM-FECHAR-BANDEIRA.
+      341            EXIT.
+      342 
+      343        2800-INICIAR-BANDEIRA.
+      344            MOVE LC-BANDEIRA TO WS-BANDEIRA-ANTERIOR CBB-BANDEIRA
+      345            INITIALIZE WS-ACUM-BANDEIRA
+      346            WRITE REG-RELATORIO FROM WS-CAB-BANDEIRA
+      347                  AFTER ADVANCING 2 LINES
+      348            PERFORM 2900-INICIAR-IRD THRU 2900-FIM-INICIAR-IRD
+      349            .
+      350        2800-FIM-INICIAR-BANDEIRA.
+      351            EXIT.
+      352 
+      353        2900-INICIAR-IRD.
+      354            MOVE LC-IRD TO WS-IRD-ANTERIOR
+      355            INITIALIZE WS-ACUM-IRD
+      356            MOVE 'N'    TO WS-AI-ALERTA
+      357            .
+      358        2900-FIM-INICIAR-IRD.
+      359            EXIT.
+      360 
+      361        3000-FINALIZAR.
+      362            IF WS-QTD-LIDOS > ZERO
+      363               PERFORM 2600-FECHAR-IRD      THRU 2600-FIM-FECHAR-IRD
+      364               PERFORM 2700-FECHAR-BANDEIRA THRU 2700-FIM-FECHAR-BANDEIRA
+      365            END-IF
+      366            MOVE 'TOTAL GERAL'         TO LT-DESCRICAO
+      367            MOVE WS-AG-QTD             TO LT-QTD
+      368            MOVE WS-AG-BRUTO           TO LT-BRUTO
+      369            MOVE WS-AG-INTERCAMBIO     TO LT-INTERCAMBIO
+      370            MOVE WS-AG-TARIFA          TO LT-TARIFA
+      371            WRITE REG-RELATORIO FROM WS-LINHA-TOTAL
+      372                  AFTER ADVANCING 3 LINES
+      373            COMPUTE WS-POSICAO = WS-AG-BRUTO - WS-AG-INTERCAMBIO
+      374                               + WS-AG-TARIFA
+      375            MOVE 'POSICAO TOTAL DO EMISSOR A PAGAR'   TO LP-DESCRICAO
+      376            MOVE WS-POSICAO            TO LP-VALOR
+      377            WRITE REG-RELATORIO FROM WS-LINHA-POSICAO
+      378                  AFTER ADVANCING 1 LINE
+      379            CLOSE LANCAMENTOS RELATORIO
+      380 
+      381            DISPLAY 'CICLIQUI - LANCAMENTOS LIDOS ..: ' WS-QTD-LIDOS
+      382            DISPLAY 'CICLIQUI - LIQUIDADOS .........: ' WS-AG-QTD
+      383            DISPLAY 'CICLIQUI - IRD NAO CADASTRADO .: ' WS-QTD-SEM-IRD
+      384            DISPLAY 'CICLIQUI - ACIMA DO TETO ......: ' WS-QTD-ACIMA-TETO
+      385            DISPLAY 'CICLIQUI - POSICAO TOTAL ......: ' LP-VALOR
+      386       *    CONFERENCIA: LIDOS = LIQUIDADOS + SEM IRD
+      387            EVALUATE TRUE
+      388               WHEN WS-QTD-LIDOS NOT = WS-AG-QTD + WS-QTD-SEM-IRD
+      389                  DISPLAY 'CICLIQUI - CONTADORES NAO FECHAM'
+      390                  MOVE 16 TO RETURN-CODE
+      391               WHEN WS-QTD-SEM-IRD > ZERO
+      392                  MOVE 8 TO RETURN-CODE
+      393               WHEN WS-QTD-ACIMA-TETO > ZERO
+      394                  MOVE 4 TO RETURN-CODE
+      395               WHEN OTHER
+      396                  MOVE 0 TO RETURN-CODE
+      397            END-EVALUATE
+      398            .
+      399        3000-FIM-FINALIZAR.
+      400            EXIT.
+      401 
+      402        8000-LER-LANCAMENTO.
+      403            READ LANCAMENTOS
+      404                 AT END
+      405                    CONTINUE
+      406                 NOT AT END
+      407                    ADD 1 TO WS-QTD-LIDOS
+      408            END-READ
+      409            IF NOT WS-FS-LAN-OK AND NOT WS-FS-LAN-FIM
+      410               DISPLAY 'CICLIQUI - ERRO DE READ LANCIN FS: '
+      411                       WS-FS-LANCAMENTO
+      412               PERFORM 9900-ENCERRAR-COM-ERRO
+      413            END-IF
+      414            .
+      415        8000-FIM-LER-LANCAMENTO.
+      416            EXIT.
+      417 
+      418        9900-ENCERRAR-COM-ERRO.
+      419       *    ENCERRA COM RC 16 PARA IMPEDIR OS STEPS SEGUINTES
+      420            MOVE 16 TO RETURN-CODE
+      421            STOP RUN
+      422            .

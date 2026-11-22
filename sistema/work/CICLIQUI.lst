@@ -1,4 +1,4 @@
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0001
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0001
 
 LINE    PG/LN  A...B............................................................
 
@@ -54,7 +54,7 @@ LINE    PG/LN  A...B............................................................
 000009C            05  LC-RRN                 PIC X(12).
 000010C            05  LC-DATA-COMPRA         PIC 9(08).
 000011C            05  LC-VALOR               PIC 9(09)V99.
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0002
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0002
 
 LINE    PG/LN  A...B............................................................
 
@@ -110,7 +110,7 @@ LINE    PG/LN  A...B............................................................
 000057             88  WS-FS-REL-OK                     VALUE '00'.
 000058
 000059        *--- TABELA DE IRD EM MEMORIA (SEARCH ALL PELA CHAVE) -----------*
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0003
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0003
 
 LINE    PG/LN  A...B............................................................
 
@@ -166,7 +166,7 @@ LINE    PG/LN  A...B............................................................
 000109             05  WS-AG-BRUTO            PIC 9(11)V99 VALUE ZERO.
 000110             05  WS-AG-INTERCAMBIO      PIC 9(11)V99 VALUE ZERO.
 000111             05  WS-AG-TARIFA           PIC 9(11)V99 VALUE ZERO.
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0004
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0004
 
 LINE    PG/LN  A...B............................................................
 
@@ -222,7 +222,7 @@ LINE    PG/LN  A...B............................................................
 000161             05  FILLER                 PIC X(02) VALUE SPACES.
 000162             05  LT-INTERCAMBIO         PIC ZZZ,ZZZ,ZZ9.99.
 000163             05  FILLER                 PIC X(02) VALUE SPACES.
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0005
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0005
 
 LINE    PG/LN  A...B............................................................
 
@@ -278,7 +278,7 @@ LINE    PG/LN  A...B............................................................
 000213                PERFORM 2800-INICIAR-BANDEIRA
 000214                   THRU 2800-FIM-INICIAR-BANDEIRA
 000215             END-IF
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0006
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0006
 
 LINE    PG/LN  A...B............................................................
 
@@ -316,176 +316,197 @@ LINE    PG/LN  A...B............................................................
 000247        *    FECHAR O IRD (2600), FECHAR A BANDEIRA (2700) E INICIAR A NOV
 000248        *    (2800). MUDOU SO O IRD: FECHAR O IRD (2600) E INICIAR O NOVO
 000249        *    (2900).
-000250             PERFORM 2100-CALCULAR THRU 2100-FIM-CALCULAR
-000251             PERFORM 8000-LER-LANCAMENTO THRU 8000-FIM-LER-LANCAMENTO
-000252             .
-000253         2000-FIM-PROCESSAR.
-000254             EXIT.
+000250             IF LC-BANDEIRA NOT = WS-BANDEIRA-ANTERIOR
+000251
+000252             PERFORM 2600-FECHAR-IRD
+000253             PERFORM 2700-FECHAR-BANDEIRA
+000254             PERFORM 2800-INICIAR-BANDEIRA
 000255
-000256         2100-CALCULAR.
-000257        *    A ESCREVER (DESAFIO): PROCURAR O IRD DO LANCAMENTO NA TABELA
-000258        *    (SEARCH ALL PELA CHAVE BANDEIRA + IRD). NAO ACHOU: CONTAR E
-000259        *    IMPRIMIR WS-LINHA-ERRO. ACHOU: 2200-CONFERIR-TETO, CALCULAR O
-000260        *    INTERCAMBIO (TAXA APLICADA) E A TARIFA COM ROUNDED E SOMAR NO
-000261        *    ACUMULADORES DO IRD (WS-AI-...).
-000262             CONTINUE
-000263             .
-000264         2100-FIM-CALCULAR.
-000265             EXIT.
+000256             ELSE
+000257
+000258             IF LC-IRD NOT = WS-IRD-ANTERIOR
+000259
+000260             PERFORM 2600-FECHAR-IRD
+000261             PERFORM 2900-INICIAR-IRD
+000262
+000263             END-IF
+000264
+000265             END-IF
 000266
-000267         2200-CONFERIR-TETO.
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0007
+000267             PERFORM 2100-CALCULAR
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0007
 
 LINE    PG/LN  A...B............................................................
 
-000268        *    A ESCREVER (DESAFIO): NO DEBITO (PRODUTO D) O TETO E 0,50% E
-000269        *    PRE-PAGO (P), 0,70%. TAXA DA TABELA ACIMA DO TETO: APLICAR O
-000270        *    TETO, CONTAR (WS-QTD-ACIMA-TETO) E MARCAR WS-AI-ALERTA = 'S'.
-000271             MOVE WS-IRD-TAXA(IX-IRD) TO WS-TAXA-APLICADA
-000272             .
-000273         2200-FIM-CONFERIR-TETO.
-000274             EXIT.
-000275
-000276         2600-FECHAR-IRD.
-000277             IF WS-AI-QTD > ZERO
-000278                MOVE WS-IRD-ANTERIOR      TO LI-IRD
-000279                MOVE WS-AI-DESCRICAO      TO LI-DESCRICAO
-000280                MOVE WS-AI-TAXA           TO LI-TAXA
-000281                MOVE WS-AI-QTD            TO LI-QTD
-000282                MOVE WS-AI-BRUTO          TO LI-BRUTO
-000283                MOVE WS-AI-INTERCAMBIO    TO LI-INTERCAMBIO
-000284                MOVE WS-AI-TARIFA         TO LI-TARIFA
-000285                IF WS-AI-ALERTA = 'S'
-000286                   MOVE 'LIMITADA AO TETO'      TO LI-OBS
-000287                ELSE
-000288                   MOVE SPACES                  TO LI-OBS
-000289                END-IF
-000290                WRITE REG-RELATORIO FROM WS-LINHA-IRD
-000291                      AFTER ADVANCING 1 LINE
-000292                ADD WS-AI-QTD          TO WS-AB-QTD
-000293                ADD WS-AI-BRUTO        TO WS-AB-BRUTO
-000294                ADD WS-AI-INTERCAMBIO  TO WS-AB-INTERCAMBIO
-000295                ADD WS-AI-TARIFA       TO WS-AB-TARIFA
-000296             END-IF
-000297             .
-000298         2600-FIM-FECHAR-IRD.
-000299             EXIT.
-000300
-000301         2700-FECHAR-BANDEIRA.
-000302             MOVE 'TOTAL DA BANDEIRA'   TO LT-DESCRICAO
-000303             MOVE WS-AB-QTD             TO LT-QTD
-000304             MOVE WS-AB-BRUTO           TO LT-BRUTO
-000305             MOVE WS-AB-INTERCAMBIO     TO LT-INTERCAMBIO
-000306             MOVE WS-AB-TARIFA          TO LT-TARIFA
-000307             WRITE REG-RELATORIO FROM WS-LINHA-TOTAL
-000308                   AFTER ADVANCING 2 LINES
-000309        *    O EMISSOR PAGA A BANDEIRA O BRUTO MENOS O INTERCAMBIO QUE
-000310        *    ELE RECEBE, MAIS A TARIFA QUE ELE DEVE
-000311             COMPUTE WS-POSICAO = WS-AB-BRUTO - WS-AB-INTERCAMBIO
-000312                                + WS-AB-TARIFA
-000313             MOVE 'POSICAO DO EMISSOR A PAGAR A BANDEIRA' TO LP-DESCRICAO
-000314             MOVE WS-POSICAO            TO LP-VALOR
-000315             WRITE REG-RELATORIO FROM WS-LINHA-POSICAO
-000316                   AFTER ADVANCING 1 LINE
-000317             DISPLAY 'CICLIQUI - BANDEIRA ' WS-BANDEIRA-ANTERIOR
-000318                     ' A PAGAR: ' LP-VALOR
-000319             ADD WS-AB-QTD          TO WS-AG-QTD
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0008
+000268             PERFORM 8000-LER-LANCAMENTO
+000269         2000-FIM-PROCESSAR.
+warning: optional period used
+000270             EXIT.
+000271
+000272         2100-CALCULAR.
+000273        *    A ESCREVER (DESAFIO): PROCURAR O IRD DO LANCAMENTO NA TABELA
+000274        *    (SEARCH ALL PELA CHAVE BANDEIRA + IRD). NAO ACHOU: CONTAR E
+000275        *    IMPRIMIR WS-LINHA-ERRO. ACHOU: 2200-CONFERIR-TETO, CALCULAR O
+000276        *    INTERCAMBIO (TAXA APLICADA) E A TARIFA COM ROUNDED E SOMAR NO
+000277        *    ACUMULADORES DO IRD (WS-AI-...).
+000278             CONTINUE
+000279             .
+000280         2100-FIM-CALCULAR.
+000281             EXIT.
+000282
+000283         2200-CONFERIR-TETO.
+000284        *    A ESCREVER (DESAFIO): NO DEBITO (PRODUTO D) O TETO E 0,50% E
+000285        *    PRE-PAGO (P), 0,70%. TAXA DA TABELA ACIMA DO TETO: APLICAR O
+000286        *    TETO, CONTAR (WS-QTD-ACIMA-TETO) E MARCAR WS-AI-ALERTA = 'S'.
+000287             MOVE WS-IRD-TAXA(IX-IRD) TO WS-TAXA-APLICADA
+000288             .
+000289         2200-FIM-CONFERIR-TETO.
+000290             EXIT.
+000291
+000292         2600-FECHAR-IRD.
+000293             IF WS-AI-QTD > ZERO
+000294                MOVE WS-IRD-ANTERIOR      TO LI-IRD
+000295                MOVE WS-AI-DESCRICAO      TO LI-DESCRICAO
+000296                MOVE WS-AI-TAXA           TO LI-TAXA
+000297                MOVE WS-AI-QTD            TO LI-QTD
+000298                MOVE WS-AI-BRUTO          TO LI-BRUTO
+000299                MOVE WS-AI-INTERCAMBIO    TO LI-INTERCAMBIO
+000300                MOVE WS-AI-TARIFA         TO LI-TARIFA
+000301                IF WS-AI-ALERTA = 'S'
+000302                   MOVE 'LIMITADA AO TETO'      TO LI-OBS
+000303                ELSE
+000304                   MOVE SPACES                  TO LI-OBS
+000305                END-IF
+000306                WRITE REG-RELATORIO FROM WS-LINHA-IRD
+000307                      AFTER ADVANCING 1 LINE
+000308                ADD WS-AI-QTD          TO WS-AB-QTD
+000309                ADD WS-AI-BRUTO        TO WS-AB-BRUTO
+000310                ADD WS-AI-INTERCAMBIO  TO WS-AB-INTERCAMBIO
+000311                ADD WS-AI-TARIFA       TO WS-AB-TARIFA
+000312             END-IF
+000313             .
+000314         2600-FIM-FECHAR-IRD.
+000315             EXIT.
+000316
+000317         2700-FECHAR-BANDEIRA.
+000318             MOVE 'TOTAL DA BANDEIRA'   TO LT-DESCRICAO
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0008
 
 LINE    PG/LN  A...B............................................................
 
-000320             ADD WS-AB-BRUTO        TO WS-AG-BRUTO
-000321             ADD WS-AB-INTERCAMBIO  TO WS-AG-INTERCAMBIO
-000322             ADD WS-AB-TARIFA       TO WS-AG-TARIFA
-000323             .
-000324         2700-FIM-FECHAR-BANDEIRA.
-000325             EXIT.
-000326
-000327         2800-INICIAR-BANDEIRA.
-000328             MOVE LC-BANDEIRA TO WS-BANDEIRA-ANTERIOR CBB-BANDEIRA
-000329             INITIALIZE WS-ACUM-BANDEIRA
-000330             WRITE REG-RELATORIO FROM WS-CAB-BANDEIRA
-000331                   AFTER ADVANCING 2 LINES
-000332             PERFORM 2900-INICIAR-IRD THRU 2900-FIM-INICIAR-IRD
-000333             .
-000334         2800-FIM-INICIAR-BANDEIRA.
-000335             EXIT.
-000336
-000337         2900-INICIAR-IRD.
-000338             MOVE LC-IRD TO WS-IRD-ANTERIOR
-000339             INITIALIZE WS-ACUM-IRD
-000340             MOVE 'N'    TO WS-AI-ALERTA
-000341             .
-000342         2900-FIM-INICIAR-IRD.
-000343             EXIT.
-000344
-000345         3000-FINALIZAR.
-000346             IF WS-QTD-LIDOS > ZERO
-000347                PERFORM 2600-FECHAR-IRD      THRU 2600-FIM-FECHAR-IRD
-000348                PERFORM 2700-FECHAR-BANDEIRA THRU 2700-FIM-FECHAR-BANDEIRA
-000349             END-IF
-000350             MOVE 'TOTAL GERAL'         TO LT-DESCRICAO
-000351             MOVE WS-AG-QTD             TO LT-QTD
-000352             MOVE WS-AG-BRUTO           TO LT-BRUTO
-000353             MOVE WS-AG-INTERCAMBIO     TO LT-INTERCAMBIO
-000354             MOVE WS-AG-TARIFA          TO LT-TARIFA
-000355             WRITE REG-RELATORIO FROM WS-LINHA-TOTAL
-000356                   AFTER ADVANCING 3 LINES
-000357             COMPUTE WS-POSICAO = WS-AG-BRUTO - WS-AG-INTERCAMBIO
-000358                                + WS-AG-TARIFA
-000359             MOVE 'POSICAO TOTAL DO EMISSOR A PAGAR'   TO LP-DESCRICAO
-000360             MOVE WS-POSICAO            TO LP-VALOR
-000361             WRITE REG-RELATORIO FROM WS-LINHA-POSICAO
-000362                   AFTER ADVANCING 1 LINE
-000363             CLOSE LANCAMENTOS RELATORIO
-000364
-000365             DISPLAY 'CICLIQUI - LANCAMENTOS LIDOS ..: ' WS-QTD-LIDOS
-000366             DISPLAY 'CICLIQUI - LIQUIDADOS .........: ' WS-AG-QTD
-000367             DISPLAY 'CICLIQUI - IRD NAO CADASTRADO .: ' WS-QTD-SEM-IRD
-000368             DISPLAY 'CICLIQUI - ACIMA DO TETO ......: ' WS-QTD-ACIMA-TETO
-000369             DISPLAY 'CICLIQUI - POSICAO TOTAL ......: ' LP-VALOR
-000370        *    CONFERENCIA: LIDOS = LIQUIDADOS + SEM IRD
-000371             EVALUATE TRUE
-GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Wed Nov 18 2026 22:02:37  Page 0009
+000319             MOVE WS-AB-QTD             TO LT-QTD
+000320             MOVE WS-AB-BRUTO           TO LT-BRUTO
+000321             MOVE WS-AB-INTERCAMBIO     TO LT-INTERCAMBIO
+000322             MOVE WS-AB-TARIFA          TO LT-TARIFA
+000323             WRITE REG-RELATORIO FROM WS-LINHA-TOTAL
+000324                   AFTER ADVANCING 2 LINES
+000325        *    O EMISSOR PAGA A BANDEIRA O BRUTO MENOS O INTERCAMBIO QUE
+000326        *    ELE RECEBE, MAIS A TARIFA QUE ELE DEVE
+000327             COMPUTE WS-POSICAO = WS-AB-BRUTO - WS-AB-INTERCAMBIO
+000328                                + WS-AB-TARIFA
+000329             MOVE 'POSICAO DO EMISSOR A PAGAR A BANDEIRA' TO LP-DESCRICAO
+000330             MOVE WS-POSICAO            TO LP-VALOR
+000331             WRITE REG-RELATORIO FROM WS-LINHA-POSICAO
+000332                   AFTER ADVANCING 1 LINE
+000333             DISPLAY 'CICLIQUI - BANDEIRA ' WS-BANDEIRA-ANTERIOR
+000334                     ' A PAGAR: ' LP-VALOR
+000335             ADD WS-AB-QTD          TO WS-AG-QTD
+000336             ADD WS-AB-BRUTO        TO WS-AG-BRUTO
+000337             ADD WS-AB-INTERCAMBIO  TO WS-AG-INTERCAMBIO
+000338             ADD WS-AB-TARIFA       TO WS-AG-TARIFA
+000339             .
+000340         2700-FIM-FECHAR-BANDEIRA.
+000341             EXIT.
+000342
+000343         2800-INICIAR-BANDEIRA.
+000344             MOVE LC-BANDEIRA TO WS-BANDEIRA-ANTERIOR CBB-BANDEIRA
+000345             INITIALIZE WS-ACUM-BANDEIRA
+000346             WRITE REG-RELATORIO FROM WS-CAB-BANDEIRA
+000347                   AFTER ADVANCING 2 LINES
+000348             PERFORM 2900-INICIAR-IRD THRU 2900-FIM-INICIAR-IRD
+000349             .
+000350         2800-FIM-INICIAR-BANDEIRA.
+000351             EXIT.
+000352
+000353         2900-INICIAR-IRD.
+000354             MOVE LC-IRD TO WS-IRD-ANTERIOR
+000355             INITIALIZE WS-ACUM-IRD
+000356             MOVE 'N'    TO WS-AI-ALERTA
+000357             .
+000358         2900-FIM-INICIAR-IRD.
+000359             EXIT.
+000360
+000361         3000-FINALIZAR.
+000362             IF WS-QTD-LIDOS > ZERO
+000363                PERFORM 2600-FECHAR-IRD      THRU 2600-FIM-FECHAR-IRD
+000364                PERFORM 2700-FECHAR-BANDEIRA THRU 2700-FIM-FECHAR-BANDEIRA
+000365             END-IF
+000366             MOVE 'TOTAL GERAL'         TO LT-DESCRICAO
+000367             MOVE WS-AG-QTD             TO LT-QTD
+000368             MOVE WS-AG-BRUTO           TO LT-BRUTO
+000369             MOVE WS-AG-INTERCAMBIO     TO LT-INTERCAMBIO
+000370             MOVE WS-AG-TARIFA          TO LT-TARIFA
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0009
 
 LINE    PG/LN  A...B............................................................
 
-000372                WHEN WS-QTD-LIDOS NOT = WS-AG-QTD + WS-QTD-SEM-IRD
-000373                   DISPLAY 'CICLIQUI - CONTADORES NAO FECHAM'
-000374                   MOVE 16 TO RETURN-CODE
-000375                WHEN WS-QTD-SEM-IRD > ZERO
-000376                   MOVE 8 TO RETURN-CODE
-000377                WHEN WS-QTD-ACIMA-TETO > ZERO
-000378                   MOVE 4 TO RETURN-CODE
-000379                WHEN OTHER
-000380                   MOVE 0 TO RETURN-CODE
-000381             END-EVALUATE
-000382             .
-000383         3000-FIM-FINALIZAR.
-000384             EXIT.
-000385
-000386         8000-LER-LANCAMENTO.
-000387             READ LANCAMENTOS
-000388                  AT END
-000389                     CONTINUE
-000390                  NOT AT END
-000391                     ADD 1 TO WS-QTD-LIDOS
-000392             END-READ
-000393             IF NOT WS-FS-LAN-OK AND NOT WS-FS-LAN-FIM
-000394                DISPLAY 'CICLIQUI - ERRO DE READ LANCIN FS: '
-000395                        WS-FS-LANCAMENTO
-000396                PERFORM 9900-ENCERRAR-COM-ERRO
-000397             END-IF
+000371             WRITE REG-RELATORIO FROM WS-LINHA-TOTAL
+000372                   AFTER ADVANCING 3 LINES
+000373             COMPUTE WS-POSICAO = WS-AG-BRUTO - WS-AG-INTERCAMBIO
+000374                                + WS-AG-TARIFA
+000375             MOVE 'POSICAO TOTAL DO EMISSOR A PAGAR'   TO LP-DESCRICAO
+000376             MOVE WS-POSICAO            TO LP-VALOR
+000377             WRITE REG-RELATORIO FROM WS-LINHA-POSICAO
+000378                   AFTER ADVANCING 1 LINE
+000379             CLOSE LANCAMENTOS RELATORIO
+000380
+000381             DISPLAY 'CICLIQUI - LANCAMENTOS LIDOS ..: ' WS-QTD-LIDOS
+000382             DISPLAY 'CICLIQUI - LIQUIDADOS .........: ' WS-AG-QTD
+000383             DISPLAY 'CICLIQUI - IRD NAO CADASTRADO .: ' WS-QTD-SEM-IRD
+000384             DISPLAY 'CICLIQUI - ACIMA DO TETO ......: ' WS-QTD-ACIMA-TETO
+000385             DISPLAY 'CICLIQUI - POSICAO TOTAL ......: ' LP-VALOR
+000386        *    CONFERENCIA: LIDOS = LIQUIDADOS + SEM IRD
+000387             EVALUATE TRUE
+000388                WHEN WS-QTD-LIDOS NOT = WS-AG-QTD + WS-QTD-SEM-IRD
+000389                   DISPLAY 'CICLIQUI - CONTADORES NAO FECHAM'
+000390                   MOVE 16 TO RETURN-CODE
+000391                WHEN WS-QTD-SEM-IRD > ZERO
+000392                   MOVE 8 TO RETURN-CODE
+000393                WHEN WS-QTD-ACIMA-TETO > ZERO
+000394                   MOVE 4 TO RETURN-CODE
+000395                WHEN OTHER
+000396                   MOVE 0 TO RETURN-CODE
+000397             END-EVALUATE
 000398             .
-000399         8000-FIM-LER-LANCAMENTO.
+000399         3000-FIM-FINALIZAR.
 000400             EXIT.
 000401
-000402         9900-ENCERRAR-COM-ERRO.
-000403        *    ENCERRA COM RC 16 PARA IMPEDIR OS STEPS SEGUINTES
-000404             MOVE 16 TO RETURN-CODE
-000405             STOP RUN
-000406             .
+000402         8000-LER-LANCAMENTO.
+000403             READ LANCAMENTOS
+000404                  AT END
+000405                     CONTINUE
+000406                  NOT AT END
+000407                     ADD 1 TO WS-QTD-LIDOS
+000408             END-READ
+000409             IF NOT WS-FS-LAN-OK AND NOT WS-FS-LAN-FIM
+000410                DISPLAY 'CICLIQUI - ERRO DE READ LANCIN FS: '
+000411                        WS-FS-LANCAMENTO
+000412                PERFORM 9900-ENCERRAR-COM-ERRO
+000413             END-IF
+000414             .
+000415         8000-FIM-LER-LANCAMENTO.
+000416             EXIT.
+000417
+000418         9900-ENCERRAR-COM-ERRO.
+000419        *    ENCERRA COM RC 16 PARA IMPEDIR OS STEPS SEGUINTES
+000420             MOVE 16 TO RETURN-CODE
+000421             STOP RUN
+000422             .
+GnuCOBOL 3.3-dev.0      sistema\work\CICLIQU Sun Nov 22 2026 17:41:59  Page 0010
 
+Error/Warning summary:
 
-0 warnings in compilation group
+sistema\work\CICLIQUI.cbl:269: warning: optional period used
+
+1 warning in compilation group
 0 errors in compilation group
