@@ -1,4 +1,4 @@
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0001
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0001
 
 LINE    PG/LN  A...B............................................................
 
@@ -54,7 +54,7 @@ LINE    PG/LN  A...B............................................................
 000007C       *================================================================*
 000008C        01  REG-CONTA.
 000009C            05  CT-NUM-CARTAO          PIC X(16).
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0002
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0002
 
 LINE    PG/LN  A...B............................................................
 
@@ -110,7 +110,7 @@ LINE    PG/LN  A...B............................................................
 000032C       *    DE 18 - MCC
 000033C            05  PD-MCC                 PIC 9(04).
 000034C       *    DE 22 - MODO DE ENTRADA (SIMPLIFICADO EM 2 POSICOES)
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0003
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0003
 
 LINE    PG/LN  A...B............................................................
 
@@ -166,7 +166,7 @@ LINE    PG/LN  A...B............................................................
 000021C            05  LG-COD-AUTORIZACAO     PIC X(06).
 000022C            05  LG-RESPOSTA            PIC X(02).
 000023C                88  LG-APROVADA                  VALUE '00'.
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0004
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0004
 
 LINE    PG/LN  A...B............................................................
 
@@ -222,7 +222,7 @@ LINE    PG/LN  A...B............................................................
 000090
 000091        *--- AUTORIZACOES APROVADAS (PARA ACHAR A ORIGINAL NA REVERSAO) -*
 000092         01  WS-MAX-LOG                 PIC 9(04) VALUE 2000.
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0005
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0005
 
 LINE    PG/LN  A...B............................................................
 
@@ -278,7 +278,7 @@ LINE    PG/LN  A...B............................................................
 000142             OPEN INPUT CONTAS-ENTRADA
 000143             IF NOT WS-FS-CON-OK
 000144                DISPLAY 'CICAUTOR - ERRO DE OPEN CONTAS FS: ' WS-FS-CONTAS
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0006
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0006
 
 LINE    PG/LN  A...B............................................................
 
@@ -334,7 +334,7 @@ LINE    PG/LN  A...B............................................................
 000194         1100-FIM-CARREGAR-CONTAS.
 000195             EXIT.
 000196
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0007
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0007
 
 LINE    PG/LN  A...B............................................................
 
@@ -390,7 +390,7 @@ LINE    PG/LN  A...B............................................................
 000246         2200-DECIDIR.
 000247        *    RESPOSTA: 0110 PARA O 0100 E 0210 PARA O 0200
 000248             IF PD-PEDIDO-DUPLA
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0008
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0008
 
 LINE    PG/LN  A...B............................................................
 
@@ -446,7 +446,7 @@ LINE    PG/LN  A...B............................................................
 000298                   ADD 1 TO WS-QTD-61
 000299
 000300                WHEN PD-VALOR > WS-CT-DISP(IX-CT)
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0009
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0009
 
 LINE    PG/LN  A...B............................................................
 
@@ -502,7 +502,7 @@ LINE    PG/LN  A...B............................................................
 000350
 000351         2400-AVISO-STANDIN.
 000352        *    O EMISSOR NAO RESPONDEU A TEMPO: A BANDEIRA DECIDIU COM OS
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0010
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0010
 
 LINE    PG/LN  A...B............................................................
 
@@ -529,116 +529,166 @@ LINE    PG/LN  A...B............................................................
 000373             EXIT.
 000374
 000375         2500-REVERTER.
-000376             IF PD-REVERSAO
-000377                MOVE '0410' TO LG-MTI-RESPOSTA
-000378             ELSE
-000379                MOVE '0430' TO LG-MTI-RESPOSTA
-000380             END-IF
-000381             MOVE PD-COD-AUT-ORIGINAL TO LG-COD-AUTORIZACAO
-000382        *    A ESCREVER (MAO NA MASSA): PROCURAR NA WS-TABELA-APROVADAS A
-000383        *    AUTORIZACAO ORIGINAL (MESMO CARTAO, MESMO CODIGO, AINDA NAO
-000384        *    REVERTIDA). SE ACHOU: MARCAR WS-AP-REVERTIDA, DEVOLVER O VALO
-000385        *    AO DISPONIVEL DA CONTA, MARCAR 'R' NA POSICAO 83 DO LOG GUARD
-000386        *    (WS-LG-REGISTRO(IX-LOG)(83:1)) E RESPONDER '00'.
-000387        *    SE NAO ACHOU: RESPONDER '25' (ORIGINAL NAO ENCONTRADA).
-000388             MOVE '25' TO LG-RESPOSTA
-000389             MOVE 'ORIGINAL NAO ENCONTRADA' TO LG-DESC-RESPOSTA
-000390             ADD 1 TO WS-QTD-REV-SEM-ORIG
-000391             .
-000392         2500-FIM-REVERTER.
-000393             EXIT.
+000376
+000377             IF PD-REVERSAO
+000378                MOVE '0410' TO LG-MTI-RESPOSTA
+000379             ELSE
+000380                MOVE '0430' TO LG-MTI-RESPOSTA
+000381             END-IF
+000382
+000383             MOVE PD-COD-AUT-ORIGINAL TO LG-COD-AUTORIZACAO
+000384
+000385             SET WS-ORIGINAL-NAO-ENCONTRADA TO TRUE
+000386
+000387             PERFORM VARYING IX-AP FROM 1 BY 1
+000388                     UNTIL IX-AP > WS-QTD-AP
+000389                        OR WS-ORIGINAL-ENCONTRADA
+000390
+000391                IF WS-AP-CARTAO(IX-AP)    = PD-NUM-CARTAO
+000392                   AND WS-AP-CODIGO(IX-AP)    = PD-COD-AUT-ORIGINAL
+000393                   AND WS-AP-REVERTIDA(IX-AP) = 'N'
 000394
-000395         3000-FINALIZAR.
-000396        *    GRAVA O LOG COMPLETO E AS CONTAS COM OS LIMITES ATUALIZADOS
-000397             PERFORM VARYING IX-LOG FROM 1 BY 1 UNTIL IX-LOG > WS-QTD-LOG
-000398                WRITE REG-LOG-AUTORIZACAO FROM WS-LG-REGISTRO(IX-LOG)
-000399                IF NOT WS-FS-LOG-OK
-000400                   DISPLAY 'CICAUTOR - ERRO DE WRITE NO LOGOUT FS: '
-000401                           WS-FS-LOG
-000402                   PERFORM 9900-ENCERRAR-COM-ERRO
-000403                END-IF
-000404             END-PERFORM
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0011
+000395                   SET WS-ORIGINAL-ENCONTRADA TO TRUE
+000396
+000397                   SET IX-LOG TO WS-AP-POSICAO-LOG(IX-AP)
+000398
+000399                   MOVE 'S'
+000400                      TO WS-AP-REVERTIDA(IX-AP)
+000401
+000402                   IF WS-CONTA-ENCONTRADA
+000403                      ADD WS-AP-VALOR(IX-AP)
+000404                         TO WS-CT-DISP(IX-CT)
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0011
 
 LINE    PG/LN  A...B............................................................
 
-000405             PERFORM VARYING IX-CT FROM 1 BY 1
-000406                     UNTIL IX-CT > WS-QTD-CONTAS
-000407        *       O DISPONIVEL FICA NAS POSICOES 38 A 49 DO CPCONTA
-000408                MOVE WS-CT-REGISTRO(IX-CT) TO REG-CONTA-SAIDA
-000409                MOVE WS-CT-DISP(IX-CT)     TO WS-DISP-SAIDA
-000410                MOVE WS-DISP-SAIDA-X       TO REG-CONTA-SAIDA(38:12)
-000411                WRITE REG-CONTA-SAIDA
-000412                IF NOT WS-FS-COU-OK
-000413                   DISPLAY 'CICAUTOR - ERRO DE WRITE NO CONTOUT FS: '
-000414                           WS-FS-CONTOUT
-000415                   PERFORM 9900-ENCERRAR-COM-ERRO
-000416                END-IF
-000417             END-PERFORM
-000418             CLOSE PEDIDOS LOG-AUTORIZ CONTAS-SAIDA
-000419
-000420             DISPLAY 'CICAUTOR - PEDIDOS LIDOS ......: ' WS-QTD-LIDOS
-000421             DISPLAY 'CICAUTOR - APROVADAS (00) .....: ' WS-QTD-APROVADAS
-000422             DISPLAY 'CICAUTOR - NEGADAS ............: ' WS-QTD-NEGADAS
-000423             DISPLAY 'CICAUTOR -   05 NAO AUTORIZADA : ' WS-QTD-05
-000424             DISPLAY 'CICAUTOR -   14 CARTAO INVALIDO: ' WS-QTD-14
-000425             DISPLAY 'CICAUTOR -   51 SEM LIMITE ....: ' WS-QTD-51
-000426             DISPLAY 'CICAUTOR -   54 VENCIDO .......: ' WS-QTD-54
-000427             DISPLAY 'CICAUTOR -   55 SENHA .........: ' WS-QTD-55
-000428             DISPLAY 'CICAUTOR -   57 NAO PERMITIDA .: ' WS-QTD-57
-000429             DISPLAY 'CICAUTOR -   61 LIMITE SAQUE ..: ' WS-QTD-61
-000430             DISPLAY 'CICAUTOR - AVISOS DE STAND-IN .: ' WS-QTD-STANDIN
-000431             DISPLAY 'CICAUTOR - REVERSOES EFETUADAS : ' WS-QTD-REVERTIDAS
-000432             DISPLAY 'CICAUTOR - REVERSOES SEM ORIG. : '
-000433                     WS-QTD-REV-SEM-ORIG
-000434             DISPLAY 'CICAUTOR - REGISTROS NO LOG ...: ' WS-QTD-LOG
-000435        *    CONFERENCIA: CADA PEDIDO GERA UM REGISTRO NO LOG
-000436             IF WS-QTD-LIDOS NOT = WS-QTD-LOG
-000437                DISPLAY 'CICAUTOR - CONTADORES NAO FECHAM'
-000438                MOVE 16 TO RETURN-CODE
-000439             ELSE
-000440                MOVE 0 TO RETURN-CODE
-000441             END-IF
-000442             .
-000443         3000-FIM-FINALIZAR.
-000444             EXIT.
-000445
-000446         7000-GUARDAR-LOG.
-000447             ADD 1 TO WS-QTD-LOG
-000448             IF WS-QTD-LOG > WS-MAX-LOG
-000449                DISPLAY 'CICAUTOR - MAIS PEDIDOS QUE O LIMITE DO LOG'
-000450                PERFORM 9900-ENCERRAR-COM-ERRO
-000451             END-IF
-000452             MOVE REG-LOG-AUTORIZACAO TO WS-LG-REGISTRO(WS-QTD-LOG)
-000453             .
-000454         7000-FIM-GUARDAR-LOG.
-000455             EXIT.
-000456
-GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Sun Nov 22 2026 17:54:59  Page 0012
+000405                   END-IF
+000406
+000407                END-IF
+000408
+000409             END-PERFORM
+000410
+000411             IF WS-ORIGINAL-ENCONTRADA
+000412
+000413                MOVE 'R'
+000414                   TO WS-LG-REGISTRO(IX-LOG)(83:1)
+000415
+000416                MOVE '00'
+000417                   TO LG-RESPOSTA
+000418
+000419                MOVE 'REVERSAO EFETUADA'
+000420                   TO LG-DESC-RESPOSTA
+000421
+000422                ADD 1
+000423                   TO WS-QTD-REVERTIDAS
+000424
+000425             ELSE
+000426
+000427                MOVE '25'
+000428                   TO LG-RESPOSTA
+000429
+000430                MOVE 'ORIGINAL NAO ENCONTRADA'
+000431                   TO LG-DESC-RESPOSTA
+000432
+000433                ADD 1
+000434                   TO WS-QTD-REV-SEM-ORIG
+000435
+000436             END-IF
+000437             .
+000438         2500-FIM-REVERTER.
+000439             EXIT.
+000440
+000441         3000-FINALIZAR.
+000442        *    GRAVA O LOG COMPLETO E AS CONTAS COM OS LIMITES ATUALIZADOS
+000443             PERFORM VARYING IX-LOG FROM 1 BY 1 UNTIL IX-LOG > WS-QTD-LOG
+000444                WRITE REG-LOG-AUTORIZACAO FROM WS-LG-REGISTRO(IX-LOG)
+000445                IF NOT WS-FS-LOG-OK
+000446                   DISPLAY 'CICAUTOR - ERRO DE WRITE NO LOGOUT FS: '
+000447                           WS-FS-LOG
+000448                   PERFORM 9900-ENCERRAR-COM-ERRO
+000449                END-IF
+000450             END-PERFORM
+000451             PERFORM VARYING IX-CT FROM 1 BY 1
+000452                     UNTIL IX-CT > WS-QTD-CONTAS
+000453        *       O DISPONIVEL FICA NAS POSICOES 38 A 49 DO CPCONTA
+000454                MOVE WS-CT-REGISTRO(IX-CT) TO REG-CONTA-SAIDA
+000455                MOVE WS-CT-DISP(IX-CT)     TO WS-DISP-SAIDA
+000456                MOVE WS-DISP-SAIDA-X       TO REG-CONTA-SAIDA(38:12)
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0012
 
 LINE    PG/LN  A...B............................................................
 
-000457         8000-LER-PEDIDO.
-000458             READ PEDIDOS
-000459                  AT END
-000460                     CONTINUE
-000461                  NOT AT END
-000462                     ADD 1 TO WS-QTD-LIDOS
-000463             END-READ
-000464             IF NOT WS-FS-PED-OK AND NOT WS-FS-PED-FIM
-000465                DISPLAY 'CICAUTOR - ERRO DE READ PEDIDOS FS: '
-000466                        WS-FS-PEDIDO
-000467                PERFORM 9900-ENCERRAR-COM-ERRO
-000468             END-IF
-000469             .
-000470         8000-FIM-LER-PEDIDO.
-000471             EXIT.
-000472
-000473         9900-ENCERRAR-COM-ERRO.
-000474        *    ENCERRA COM RC 16 PARA IMPEDIR OS STEPS SEGUINTES
-000475             MOVE 16 TO RETURN-CODE
-000476             STOP RUN
-000477             .
+000457                WRITE REG-CONTA-SAIDA
+000458                IF NOT WS-FS-COU-OK
+000459                   DISPLAY 'CICAUTOR - ERRO DE WRITE NO CONTOUT FS: '
+000460                           WS-FS-CONTOUT
+000461                   PERFORM 9900-ENCERRAR-COM-ERRO
+000462                END-IF
+000463             END-PERFORM
+000464             CLOSE PEDIDOS LOG-AUTORIZ CONTAS-SAIDA
+000465
+000466             DISPLAY 'CICAUTOR - PEDIDOS LIDOS ......: ' WS-QTD-LIDOS
+000467             DISPLAY 'CICAUTOR - APROVADAS (00) .....: ' WS-QTD-APROVADAS
+000468             DISPLAY 'CICAUTOR - NEGADAS ............: ' WS-QTD-NEGADAS
+000469             DISPLAY 'CICAUTOR -   05 NAO AUTORIZADA : ' WS-QTD-05
+000470             DISPLAY 'CICAUTOR -   14 CARTAO INVALIDO: ' WS-QTD-14
+000471             DISPLAY 'CICAUTOR -   51 SEM LIMITE ....: ' WS-QTD-51
+000472             DISPLAY 'CICAUTOR -   54 VENCIDO .......: ' WS-QTD-54
+000473             DISPLAY 'CICAUTOR -   55 SENHA .........: ' WS-QTD-55
+000474             DISPLAY 'CICAUTOR -   57 NAO PERMITIDA .: ' WS-QTD-57
+000475             DISPLAY 'CICAUTOR -   61 LIMITE SAQUE ..: ' WS-QTD-61
+000476             DISPLAY 'CICAUTOR - AVISOS DE STAND-IN .: ' WS-QTD-STANDIN
+000477             DISPLAY 'CICAUTOR - REVERSOES EFETUADAS : ' WS-QTD-REVERTIDAS
+000478             DISPLAY 'CICAUTOR - REVERSOES SEM ORIG. : '
+000479                     WS-QTD-REV-SEM-ORIG
+000480             DISPLAY 'CICAUTOR - REGISTROS NO LOG ...: ' WS-QTD-LOG
+000481        *    CONFERENCIA: CADA PEDIDO GERA UM REGISTRO NO LOG
+000482             IF WS-QTD-LIDOS NOT = WS-QTD-LOG
+000483                DISPLAY 'CICAUTOR - CONTADORES NAO FECHAM'
+000484                MOVE 16 TO RETURN-CODE
+000485             ELSE
+000486                MOVE 0 TO RETURN-CODE
+000487             END-IF
+000488             .
+000489         3000-FIM-FINALIZAR.
+000490             EXIT.
+000491
+000492         7000-GUARDAR-LOG.
+000493             ADD 1 TO WS-QTD-LOG
+000494             IF WS-QTD-LOG > WS-MAX-LOG
+000495                DISPLAY 'CICAUTOR - MAIS PEDIDOS QUE O LIMITE DO LOG'
+000496                PERFORM 9900-ENCERRAR-COM-ERRO
+000497             END-IF
+000498             MOVE REG-LOG-AUTORIZACAO TO WS-LG-REGISTRO(WS-QTD-LOG)
+000499             .
+000500         7000-FIM-GUARDAR-LOG.
+000501             EXIT.
+000502
+000503         8000-LER-PEDIDO.
+000504             READ PEDIDOS
+000505                  AT END
+000506                     CONTINUE
+000507                  NOT AT END
+000508                     ADD 1 TO WS-QTD-LIDOS
+GnuCOBOL 3.3-dev.0      sistema\work\CICAUTO Wed Nov 25 2026 20:18:01  Page 0013
+
+LINE    PG/LN  A...B............................................................
+
+000509             END-READ
+000510             IF NOT WS-FS-PED-OK AND NOT WS-FS-PED-FIM
+000511                DISPLAY 'CICAUTOR - ERRO DE READ PEDIDOS FS: '
+000512                        WS-FS-PEDIDO
+000513                PERFORM 9900-ENCERRAR-COM-ERRO
+000514             END-IF
+000515             .
+000516         8000-FIM-LER-PEDIDO.
+000517             EXIT.
+000518
+000519         9900-ENCERRAR-COM-ERRO.
+000520        *    ENCERRA COM RC 16 PARA IMPEDIR OS STEPS SEGUINTES
+000521             MOVE 16 TO RETURN-CODE
+000522             STOP RUN
+000523             .
 
 
 0 warnings in compilation group

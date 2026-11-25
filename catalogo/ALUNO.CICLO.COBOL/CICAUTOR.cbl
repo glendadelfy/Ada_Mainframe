@@ -373,21 +373,67 @@
            EXIT.
 
        2500-REVERTER.
+
            IF PD-REVERSAO
               MOVE '0410' TO LG-MTI-RESPOSTA
            ELSE
               MOVE '0430' TO LG-MTI-RESPOSTA
            END-IF
+
            MOVE PD-COD-AUT-ORIGINAL TO LG-COD-AUTORIZACAO
-      *    A ESCREVER (MAO NA MASSA): PROCURAR NA WS-TABELA-APROVADAS A
-      *    AUTORIZACAO ORIGINAL (MESMO CARTAO, MESMO CODIGO, AINDA NAO
-      *    REVERTIDA). SE ACHOU: MARCAR WS-AP-REVERTIDA, DEVOLVER O VALOR
-      *    AO DISPONIVEL DA CONTA, MARCAR 'R' NA POSICAO 83 DO LOG GUARDADO
-      *    (WS-LG-REGISTRO(IX-LOG)(83:1)) E RESPONDER '00'.
-      *    SE NAO ACHOU: RESPONDER '25' (ORIGINAL NAO ENCONTRADA).
-           MOVE '25' TO LG-RESPOSTA
-           MOVE 'ORIGINAL NAO ENCONTRADA' TO LG-DESC-RESPOSTA
-           ADD 1 TO WS-QTD-REV-SEM-ORIG
+
+           SET WS-ORIGINAL-NAO-ENCONTRADA TO TRUE
+
+           PERFORM VARYING IX-AP FROM 1 BY 1
+                   UNTIL IX-AP > WS-QTD-AP
+                      OR WS-ORIGINAL-ENCONTRADA
+
+              IF WS-AP-CARTAO(IX-AP)    = PD-NUM-CARTAO
+                 AND WS-AP-CODIGO(IX-AP)    = PD-COD-AUT-ORIGINAL
+                 AND WS-AP-REVERTIDA(IX-AP) = 'N'
+
+                 SET WS-ORIGINAL-ENCONTRADA TO TRUE
+
+                 SET IX-LOG TO WS-AP-POSICAO-LOG(IX-AP)
+
+                 MOVE 'S'
+                    TO WS-AP-REVERTIDA(IX-AP)
+
+                 IF WS-CONTA-ENCONTRADA
+                    ADD WS-AP-VALOR(IX-AP)
+                       TO WS-CT-DISP(IX-CT)
+                 END-IF
+
+              END-IF
+
+           END-PERFORM
+
+           IF WS-ORIGINAL-ENCONTRADA
+
+              MOVE 'R'
+                 TO WS-LG-REGISTRO(IX-LOG)(83:1)
+
+              MOVE '00'
+                 TO LG-RESPOSTA
+
+              MOVE 'REVERSAO EFETUADA'
+                 TO LG-DESC-RESPOSTA
+
+              ADD 1
+                 TO WS-QTD-REVERTIDAS
+
+           ELSE
+
+              MOVE '25'
+                 TO LG-RESPOSTA
+
+              MOVE 'ORIGINAL NAO ENCONTRADA'
+                 TO LG-DESC-RESPOSTA
+
+              ADD 1
+                 TO WS-QTD-REV-SEM-ORIG
+
+           END-IF
            .
        2500-FIM-REVERTER.
            EXIT.
