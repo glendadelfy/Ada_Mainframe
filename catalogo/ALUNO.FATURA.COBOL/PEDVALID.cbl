@@ -51,7 +51,7 @@
            05  TF-CHAVE.
                10  TF-PRACA           PIC X(03).
                10  TF-CATEGORIA       PIC 9(01).
-           05  TF-VALOR               PIC X(05).
+           05  TF-VALOR               PIC 9(03)V99.
            05  TF-NOME-PRACA          PIC X(20).
            05  FILLER                 PIC X(51).
       *--- PASSAGEM APROVADA (LAYOUT IGUAL AO DO PEDEXTRT) ------------*
