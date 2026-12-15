@@ -1,0 +1,28 @@
+        1 //CTBCARGA JOB ,'CODING TANK COBOL',NOTIFY=&SYSUID,
+          //             CLASS=A,MSGCLASS=X
+          //*--------------------------------------------------------------------
+          //* CARGA DOS ARQUIVOS DE ENTRADA DO DESAFIO (DADOS NO PROPRIO JOB).
+          //* PRE-REQUISITO: CTBALOC. PODE SER SUBMETIDO DE NOVO PARA RESTAURAR
+          //* OS ARQUIVOS ORIGINAIS.
+          //*--------------------------------------------------------------------
+          //* LOTE DO DIA: 118 DETALHES, FORA DE ORDEM (LAYOUT NO COPYBOOK CTBLOTE
+        2 //STEP010  EXEC PGM=IEBGENER
+        3 //SYSPRINT DD SYSOUT=*
+        4 //SYSIN    DD DUMMY
+        5 //SYSUT2   DD DSN=&SYSUID..CTB.LOTE,DISP=OLD
+        6 //SYSUT1   DD *
+          /*
+          //* LOTE PEQUENO PARA OS PRIMEIROS TESTES: 10 DETALHES
+        7 //STEP020  EXEC PGM=IEBGENER
+        8 //SYSPRINT DD SYSOUT=*
+        9 //SYSIN    DD DUMMY
+       10 //SYSUT2   DD DSN=&SYSUID..CTB.LOTE.EXEMPLO,DISP=OLD
+       11 //SYSUT1   DD *
+          /*
+          //* TABELA DE TAXAS POR BANDEIRA E IRD (LAYOUT NO COPYBOOK CTBTAXA)
+       12 //STEP030  EXEC PGM=IEBGENER
+       13 //SYSPRINT DD SYSOUT=*
+       14 //SYSIN    DD DUMMY
+       15 //SYSUT2   DD DSN=&SYSUID..CTB.TAXAS,DISP=OLD
+       16 //SYSUT1   DD *
+          /*

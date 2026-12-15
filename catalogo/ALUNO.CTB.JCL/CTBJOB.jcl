@@ -1,0 +1,83 @@
+//CTBJOB   JOB ,'CODING TANK COBOL',NOTIFY=&SYSUID,
+//             CLASS=A,MSGCLASS=X
+//*--------------------------------------------------------------------
+//* FECHAMENTO DO LOTE DE COMPENSACAO - ESQUELETO DO JOB
+//* QUEM COMPLETA: A PARTE 2 (CLASSIFICACAO E JCL). O QUE FALTA ESTA
+//* NAS LINHAS "COMPLETAR". OS NOMES DOS PROGRAMAS E DOS DDS ABAIXO SAO
+//* O CONTRATO ENTRE AS PARTES: NAO TROQUE.
+//* O JOB PRECISA:
+//*   - PODER SER SUBMETIDO DE NOVO SEM ERRO (APAGAR AS SAIDAS ANTES);
+//*   - PARAR NO PONTO CERTO PELO CODIGO DE RETORNO (VER CADA STEP);
+//*   - GRAVAR O RELATORIO EM GDG, UMA GERACAO POR EXECUCAO;
+//*   - RODAR OUTRO LOTE TROCANDO SO A LINHA DO SET LOTE.
+//*--------------------------------------------------------------------
+//         SET LOTE=&SYSUID..CTB.LOTE
+//*
+//*--------------------------------------------------------------------
+//* STEP005 - APAGA AS SAIDAS DA EXECUCAO ANTERIOR
+//* COMPLETAR: UM DD POR ARQUIVO DE SAIDA (IEFBR14 COM MOD,DELETE)
+//*--------------------------------------------------------------------
+//STEP005  EXEC PGM=IEFBR14
+//*
+//*--------------------------------------------------------------------
+//* STEP010 - CLASSIFICA O LOTE POR TIPO DE REGISTRO E RRN (PARTE 2)
+//*   SORTIN  ENTRADA: O LOTE DO DIA (VEM DO SET LOTE)
+//*   SORTOUT SAIDA:   HEADER PRIMEIRO, DETALHES POR RRN, TRAILER NO FIM
+//* COMPLETAR: SORTOUT E CARTOES DE CONTROLE
+//*--------------------------------------------------------------------
+//STEP010  EXEC PGM=SORT
+//SYSOUT   DD SYSOUT=*
+//SORTIN   DD DSN=&LOTE,DISP=SHR
+//*
+//*--------------------------------------------------------------------
+//* STEP020 - VALIDACAO DO LOTE (PARTE 1)                PGM=CTBVALID
+//*   LOTE    ENTRADA: O LOTE JA CLASSIFICADO PELO STEP010
+//*   ACEITAS SAIDA:   DETALHES ACEITOS
+//*   REJEITA SAIDA:   DETALHES REJEITADOS, COM O MOTIVO
+//*   RC: 0 = TUDO ACEITO, 4 = HOUVE REJEITADA, 8 = LOTE RECUSADO,
+//*       16 = ERRO DE ARQUIVO
+//* COMPLETAR: CONDICAO DE EXECUCAO, LOTE, ACEITAS E REJEITA
+//*--------------------------------------------------------------------
+//STEP020  EXEC PGM=CTBVALID
+//STEPLIB  DD DSN=&SYSUID..CTB.LOAD,DISP=SHR
+//SYSOUT   DD SYSOUT=*
+//CEEDUMP  DD SYSOUT=*
+//*
+//*--------------------------------------------------------------------
+//* STEP030 - CLASSIFICACAO DAS ACEITAS (PARTE 2)        PGM=SORT
+//*   SO RODA SE O LOTE NAO FOI RECUSADO.
+//*   SORTIN  ENTRADA: AS ACEITAS DO STEP020
+//*   SORTOUT SAIDA:   ACEITAS POR BANDEIRA, IRD E RRN
+//* COMPLETAR: CONDICAO DE EXECUCAO, DDS E CARTOES DE CONTROLE
+//*--------------------------------------------------------------------
+//STEP030  EXEC PGM=SORT
+//SYSOUT   DD SYSOUT=*
+//*
+//*--------------------------------------------------------------------
+//* STEP040 - INTERCAMBIO E TARIFA (PARTE 3)             PGM=CTBVALOR
+//*   ORDENADA ENTRADA: A SAIDA DO STEP030
+//*   TAXAS    ENTRADA: TABELA DE TAXAS (CTBTAXA, FB 80)
+//*   VALORADA SAIDA:   TRANSACOES COM INTERCAMBIO E TARIFA
+//*   RC: 0 = OK, 8 = TRANSACAO SEM TAXA CADASTRADA, 16 = ERRO
+//* COMPLETAR: CONDICAO DE EXECUCAO, ORDENADA E VALORADA
+//*--------------------------------------------------------------------
+//STEP040  EXEC PGM=CTBVALOR
+//STEPLIB  DD DSN=&SYSUID..CTB.LOAD,DISP=SHR
+//TAXAS    DD DSN=&SYSUID..CTB.TAXAS,DISP=SHR
+//SYSOUT   DD SYSOUT=*
+//CEEDUMP  DD SYSOUT=*
+//*
+//*--------------------------------------------------------------------
+//* STEP050 - RELATORIO DE LIQUIDACAO (PARTE 4)          PGM=CTBLIQUI
+//*   VALORADA ENTRADA: A SAIDA DO STEP040
+//*   REJEITA  ENTRADA: AS REJEITADAS DO STEP020
+//*   LOTE     ENTRADA: O LOTE DO DIA (HEADER E TRAILER)
+//*   RELATO   SAIDA:   RELATORIO, FB 132, EM GDG
+//*   RC: 0 = LOTE FECHADO, 8 = FECHAMENTO NAO CONFERE, 16 = ERRO
+//* COMPLETAR: CONDICAO DE EXECUCAO, VALORADA, REJEITA E RELATO
+//*--------------------------------------------------------------------
+//STEP050  EXEC PGM=CTBLIQUI
+//STEPLIB  DD DSN=&SYSUID..CTB.LOAD,DISP=SHR
+//LOTE     DD DSN=&LOTE,DISP=SHR
+//SYSOUT   DD SYSOUT=*
+//CEEDUMP  DD SYSOUT=*

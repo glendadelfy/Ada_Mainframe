@@ -1,0 +1,376 @@
+SIM031I COMPILACAO COM GNUCOBOL (-std=ibm), PROGRAMA CTBVALID (PRINCIPAL)
+
+
+
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0001
+
+LINE    PG/LN  A...B............................................................
+
+000001        *================================================================*
+000002        * PROGRAMA : CTBVALID (ESQUELETO DO KIT)                         *
+000003        * PARTE 1  : VALIDACAO DO LOTE DE COMPENSACAO (STEP020)          *
+000004        * OBJETIVO : CONFERE O HEADER E O TRAILER DO LOTE, VALIDA CADA   *
+000005        *            DETALHE E SEPARA ACEITAS E REJEITADAS, COM O MOTIVO.*
+000006        * ENTRADA  : DD LOTE     - CTBLOTE, FB 80, JA ORDENADO POR TIPO  *
+000007        *                          DE REGISTRO E RRN (SORT DO STEP010)   *
+000008        * SAIDAS   : DD ACEITAS  - CTBLOTE, FB 80 (SO OS DETALHES)       *
+000009        *            DD REJEITA  - CTBREJ,  FB 100                       *
+000010        * RETORNO  : 0 = TUDO ACEITO, 4 = HOUVE REJEITADA,               *
+000011        *            8 = LOTE RECUSADO, 16 = ERRO DE ARQUIVO             *
+000012        *================================================================*
+000013        * ESQUELETO: ARQUIVOS, FILE STATUS, LEITURA, GRAVACAO E SYSOUT   *
+000014        * JA ESTAO PRONTOS. O GRUPO COMPLETA OS TRECHOS "COMPLETAR".     *
+000015        *================================================================*
+000016         IDENTIFICATION DIVISION.
+000017         PROGRAM-ID. CTBVALID.
+000018
+000019         ENVIRONMENT DIVISION.
+000020         INPUT-OUTPUT SECTION.
+000021         FILE-CONTROL.
+000022             SELECT LOTE       ASSIGN TO LOTE
+000023                    FILE STATUS IS WS-FS-LOTE.
+000024             SELECT ACEITAS    ASSIGN TO ACEITAS
+000025                    FILE STATUS IS WS-FS-ACEITAS.
+000026             SELECT REJEITADAS ASSIGN TO REJEITA
+000027                    FILE STATUS IS WS-FS-REJEITA.
+000028
+000029         DATA DIVISION.
+000030         FILE SECTION.
+000031         FD  LOTE
+000032             RECORDING MODE IS F.
+000033             COPY CTBLOTE.
+000001C       *================================================================*
+000002C       * CTBLOTE  - LOTE DE COMPENSACAO RECEBIDO PELA PROCESSADORA DO   *
+000003C       *            EMISSOR: HEADER (0), DETALHES (1) E TRAILER (9)     *
+000004C       * LRECL 80, RECFM FB. OS DETALHES CHEGAM FORA DE ORDEM DE RRN.   *
+000005C       *================================================================*
+000006C        01  REG-LOTE.
+000007C            05  LT-TIPO-REGISTRO       PIC X(01).
+000008C                88  LT-HEADER                    VALUE '0'.
+000009C                88  LT-DETALHE                   VALUE '1'.
+000010C                88  LT-TRAILER                   VALUE '9'.
+000011C            05  LT-CORPO               PIC X(79).
+000012C       *--- DETALHE: UMA APRESENTACAO (POSICOES 1 A 80) ----------------*
+000013C            05  LT-DETALHE-R REDEFINES LT-CORPO.
+000014C       *        A = ALFA, B = BETA, G = GAMA                    (POS 2)
+000015C                10  LT-BANDEIRA        PIC X(01).
+000016C       *        REFERENCIA UNICA DA APRESENTACAO (DE 37)     (POS 3-14)
+000017C                10  LT-RRN             PIC X(12).
+000018C                10  LT-NUM-CARTAO      PIC X(16).
+000019C       *        V = VENDA, E = ESTORNO                         (POS 31)
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0002
+
+LINE    PG/LN  A...B............................................................
+
+000020C                10  LT-TIPO-TRANSACAO  PIC X(01).
+000021C                    88  LT-VENDA                 VALUE 'V'.
+000022C                    88  LT-ESTORNO               VALUE 'E'.
+000023C       *        DE 38: BRANCOS QUANDO NAO HOUVE AUTORIZACAO (POS 32-37)
+000024C                10  LT-COD-AUTORIZACAO PIC X(06).
+000025C       *        AAAAMMDD                                     (POS 38-45)
+000026C                10  LT-DATA-COMPRA     PIC 9(08).
+000027C                10  LT-DATA-COMPRA-R REDEFINES LT-DATA-COMPRA.
+000028C                    15  LT-ANO-COMPRA  PIC 9(04).
+000029C                    15  LT-MES-COMPRA  PIC 9(02).
+000030C                    15  LT-DIA-COMPRA  PIC 9(02).
+000031C       *        SEMPRE POSITIVO; O SENTIDO VEM DO TIPO      (POS 46-56)
+000032C                10  LT-VALOR           PIC 9(09)V99.
+000033C       *        INDICADOR DA TAXA DE INTERCAMBIO (IRD)      (POS 57-58)
+000034C                10  LT-IRD             PIC X(02).
+000035C                10  LT-MCC             PIC X(04).
+000036C                10  LT-ESTABELECIMENTO PIC X(12).
+000037C                10  FILLER             PIC X(06).
+000038C       *--- HEADER -----------------------------------------------------*
+000039C            05  LT-HEADER-R REDEFINES LT-CORPO.
+000040C                10  LT-H-DATA-PROC     PIC 9(08).
+000041C                10  LT-H-ID-LOTE       PIC X(08).
+000042C                10  FILLER             PIC X(63).
+000043C       *--- TRAILER: TOTAIS DE CONTROLE DOS DETALHES -------------------*
+000044C            05  LT-TRAILER-R REDEFINES LT-CORPO.
+000045C                10  LT-T-QTD           PIC 9(07).
+000046C                10  LT-T-VALOR         PIC 9(13)V99.
+000047C                10  FILLER             PIC X(57).
+000034         FD  ACEITAS
+000035             RECORDING MODE IS F.
+000036         01  REG-ACEITA                 PIC X(80).
+000037         FD  REJEITADAS
+000038             RECORDING MODE IS F.
+000039             COPY CTBREJ.
+000001C       *================================================================*
+000002C       * CTBREJ   - REJEITADAS NA VALIDACAO (LAYOUT FIXO DO DESAFIO)    *
+000003C       * LRECL 100, RECFM FB. GRAVADO PELO CTBVALID (STEP020).          *
+000004C       *================================================================*
+000005C        01  REG-REJEITADA.
+000006C       *    O DETALHE COMO CHEGOU NO LOTE (CTBLOTE)
+000007C            05  RJ-DETALHE             PIC X(80).
+000008C            05  RJ-MOTIVO              PIC X(02).
+000009C       *    VALOR QUE ENTRA NA CONFERENCIA: ZERO QUANDO NAO E NUMERICO
+000010C            05  RJ-VALOR-CONTROLE      PIC 9(09)V99.
+000011C            05  FILLER                 PIC X(07).
+000040
+000041         WORKING-STORAGE SECTION.
+000042         01  WS-FS-LOTE                 PIC X(02).
+000043             88  WS-FS-LOTE-OK                    VALUE '00'.
+000044             88  WS-FS-LOTE-FIM                   VALUE '10'.
+000045         01  WS-FS-ACEITAS              PIC X(02).
+000046             88  WS-FS-ACEITAS-OK                 VALUE '00'.
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0003
+
+LINE    PG/LN  A...B............................................................
+
+000047         01  WS-FS-REJEITA              PIC X(02).
+000048             88  WS-FS-REJEITA-OK                 VALUE '00'.
+000049
+000050         01  WS-CHAVES.
+000051             05  WS-FIM-LOTE            PIC X(01) VALUE 'N'.
+000052                 88  WS-ACABOU-LOTE               VALUE 'S'.
+000053             05  WS-TEM-TRAILER         PIC X(01) VALUE 'N'.
+000054                 88  WS-ACHOU-TRAILER             VALUE 'S'.
+000055
+000056         01  WS-RC                      PIC 9(02)    VALUE ZERO.
+000057         01  WS-MSG-RECUSA              PIC X(40)    VALUE SPACES.
+000058         01  WS-DATA-PROC               PIC 9(08)    VALUE ZERO.
+000059         01  WS-ID-LOTE                 PIC X(08)    VALUE SPACES.
+000060         01  WS-RRN-ANTERIOR            PIC X(12)    VALUE SPACES.
+000061         01  WS-MOTIVO                  PIC X(02)    VALUE SPACES.
+000062         01  WS-MOTIVO-N REDEFINES WS-MOTIVO
+000063                                        PIC 9(02).
+000064         01  WS-VALOR-CONTROLE          PIC 9(09)V99 VALUE ZERO.
+000065
+000066        *--- TOTAIS DE CONTROLE -----------------------------------------*
+000067         01  WS-QTD-DETALHES            PIC 9(07)    VALUE ZERO.
+000068         01  WS-SOMA-VALORES            PIC 9(13)V99 VALUE ZERO.
+000069         01  WS-QTD-ACEITAS             PIC 9(07)    VALUE ZERO.
+000070         01  WS-VAL-ACEITAS             PIC 9(13)V99 VALUE ZERO.
+000071         01  WS-QTD-REJEITADAS          PIC 9(07)    VALUE ZERO.
+000072         01  WS-VAL-REJEITADAS          PIC 9(13)V99 VALUE ZERO.
+000073         01  WS-T-QTD                   PIC 9(07)    VALUE ZERO.
+000074         01  WS-T-VALOR                 PIC 9(13)V99 VALUE ZERO.
+000075
+000076        *--- MOTIVOS DE REJEICAO, NA ORDEM EM QUE SAO TESTADOS ----------*
+000077         01  WS-TEXTOS-MOTIVO.
+000078             05  FILLER PIC X(30) VALUE 'BANDEIRA NAO CADASTRADA'.
+000079             05  FILLER PIC X(30) VALUE 'CARTAO INVALIDO'.
+000080             05  FILLER PIC X(30) VALUE 'TIPO DE TRANSACAO INVALIDO'.
+000081             05  FILLER PIC X(30) VALUE 'DATA DA COMPRA INVALIDA'.
+000082             05  FILLER PIC X(30) VALUE 'VALOR INVALIDO OU ZERADO'.
+000083             05  FILLER PIC X(30) VALUE 'VENDA SEM AUTORIZACAO'.
+000084             05  FILLER PIC X(30) VALUE 'APRESENTACAO DUPLICADA'.
+000085         01  WS-TAB-MOTIVO REDEFINES WS-TEXTOS-MOTIVO.
+000086             05  WS-TEXTO-MOTIVO        PIC X(30) OCCURS 7 TIMES.
+000087         01  WS-CONTADORES.
+000088             05  WS-QTD-MOTIVO          PIC 9(07) OCCURS 7 TIMES.
+000089         01  WS-IND                     PIC 9(02)    VALUE ZERO.
+000090
+000091         01  WS-QTD-ED                  PIC ZZZ,ZZ9.
+000092         01  WS-VALOR-ED                PIC Z,ZZZ,ZZZ,ZZZ,ZZ9.99.
+000093
+000094         PROCEDURE DIVISION.
+000095         0000-PRINCIPAL.
+000096             PERFORM 1000-INICIAR THRU 1000-INICIAR-FIM
+000097             PERFORM 2000-PROCESSAR THRU 2000-PROCESSAR-FIM
+000098                UNTIL WS-ACABOU-LOTE OR WS-RC = 8
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0004
+
+LINE    PG/LN  A...B............................................................
+
+000099             IF WS-RC NOT = 8
+000100                PERFORM 3000-CONFERIR-TRAILER
+000101                   THRU 3000-CONFERIR-TRAILER-FIM
+000102             END-IF
+000103             PERFORM 9000-FINALIZAR THRU 9000-FINALIZAR-FIM
+000104             STOP RUN.
+000105         0000-PRINCIPAL-FIM.
+000106             EXIT.
+000107
+000108         1000-INICIAR.
+000109             INITIALIZE WS-CONTADORES
+000110             OPEN INPUT LOTE
+000111             IF NOT WS-FS-LOTE-OK
+000112                DISPLAY 'CTBVALID - ERRO NO OPEN DO LOTE. FS=' WS-FS-LOTE
+000113                PERFORM 9900-ERRO-ARQUIVO THRU 9900-ERRO-ARQUIVO-FIM
+000114             END-IF
+000115             OPEN OUTPUT ACEITAS
+000116             IF NOT WS-FS-ACEITAS-OK
+000117                DISPLAY 'CTBVALID - ERRO NO OPEN DE ACEITAS. FS='
+000118                        WS-FS-ACEITAS
+000119                PERFORM 9900-ERRO-ARQUIVO THRU 9900-ERRO-ARQUIVO-FIM
+000120             END-IF
+000121             OPEN OUTPUT REJEITADAS
+000122             IF NOT WS-FS-REJEITA-OK
+000123                DISPLAY 'CTBVALID - ERRO NO OPEN DE REJEITA. FS='
+000124                        WS-FS-REJEITA
+000125                PERFORM 9900-ERRO-ARQUIVO THRU 9900-ERRO-ARQUIVO-FIM
+000126             END-IF
+000127             PERFORM 8000-LER-LOTE THRU 8000-LER-LOTE-FIM
+000128        *    COMPLETAR (4.2): O PRIMEIRO REGISTRO TEM DE SER O HEADER.
+000129        *    - SE FOR: GUARDE LT-H-DATA-PROC EM WS-DATA-PROC E
+000130        *      LT-H-ID-LOTE EM WS-ID-LOTE, E LEIA O PROXIMO REGISTRO;
+000131        *    - SE NAO FOR (OU SE O LOTE ESTIVER VAZIO): MOVA A
+000132        *      MENSAGEM PARA WS-MSG-RECUSA E 8 PARA WS-RC (RECUSADO).
+000133             CONTINUE.
+000134         1000-INICIAR-FIM.
+000135             EXIT.
+000136
+000137         2000-PROCESSAR.
+000138             EVALUATE TRUE
+000139                WHEN WS-ACHOU-TRAILER
+000140                   MOVE 'REGISTRO DEPOIS DO TRAILER' TO WS-MSG-RECUSA
+000141                   MOVE 8               TO WS-RC
+000142                WHEN LT-DETALHE
+000143                   PERFORM 2100-VALIDAR-DETALHE
+000144                      THRU 2100-VALIDAR-DETALHE-FIM
+000145                WHEN LT-TRAILER
+000146                   SET WS-ACHOU-TRAILER TO TRUE
+000147                   IF LT-T-QTD IS NUMERIC AND LT-T-VALOR IS NUMERIC
+000148                      MOVE LT-T-QTD     TO WS-T-QTD
+000149                      MOVE LT-T-VALOR   TO WS-T-VALOR
+000150                   ELSE
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0005
+
+LINE    PG/LN  A...B............................................................
+
+000151                      MOVE 'TRAILER COM TOTAIS NAO NUMERICOS'
+000152                                        TO WS-MSG-RECUSA
+000153                      MOVE 8            TO WS-RC
+000154                   END-IF
+000155                WHEN OTHER
+000156                   MOVE 'TIPO DE REGISTRO INVALIDO NO LOTE'
+000157                                        TO WS-MSG-RECUSA
+000158                   MOVE 8               TO WS-RC
+000159             END-EVALUATE
+000160             IF WS-RC NOT = 8
+000161                PERFORM 8000-LER-LOTE THRU 8000-LER-LOTE-FIM
+000162             END-IF.
+000163         2000-PROCESSAR-FIM.
+000164             EXIT.
+000165
+000166         2100-VALIDAR-DETALHE.
+000167        *    COMPLETAR (4.2 E 4.3):
+000168        *    - SOMAR 1 EM WS-QTD-DETALHES;
+000169        *    - GUARDAR EM WS-VALOR-CONTROLE O VALOR QUE ENTRA NA
+000170        *      CONFERENCIA DO TRAILER (O LT-VALOR, OU ZERO QUANDO NAO FOR
+000171        *      NUMERICO) E SOMAR ESSE VALOR EM WS-SOMA-VALORES;
+000172        *    - TESTAR AS REGRAS NA ORDEM DOS MOTIVOS 01 A 07 E MOVER PARA
+000173        *      WS-MOTIVO O CODIGO DA PRIMEIRA QUE FALHAR (EVALUATE TRUE);
+000174        *    - GUARDAR O RRN EM WS-RRN-ANTERIOR (MOTIVO 07);
+000175        *    - SEM MOTIVO: PERFORM 2200-GRAVAR-ACEITA;
+000176        *      COM MOTIVO: PERFORM 2300-GRAVAR-REJEITADA.
+000177        *    CUIDADO: CAMPO NUMERICO COM BRANCOS OU LETRAS DA S0C7 NA
+000178        *    PRIMEIRA CONTA. TESTE IS NUMERIC ANTES DE USAR.
+000179             MOVE SPACES                TO WS-MOTIVO.
+000180         2100-VALIDAR-DETALHE-FIM.
+000181             EXIT.
+000182
+000183         2200-GRAVAR-ACEITA.
+000184             WRITE REG-ACEITA FROM REG-LOTE
+000185             IF NOT WS-FS-ACEITAS-OK
+000186                DISPLAY 'CTBVALID - ERRO NO WRITE DE ACEITAS. FS='
+000187                        WS-FS-ACEITAS
+000188                PERFORM 9900-ERRO-ARQUIVO THRU 9900-ERRO-ARQUIVO-FIM
+000189             END-IF
+000190             ADD 1                      TO WS-QTD-ACEITAS
+000191             ADD LT-VALOR               TO WS-VAL-ACEITAS.
+000192         2200-GRAVAR-ACEITA-FIM.
+000193             EXIT.
+000194
+000195         2300-GRAVAR-REJEITADA.
+000196             MOVE SPACES                TO REG-REJEITADA
+000197             MOVE REG-LOTE              TO RJ-DETALHE
+000198             MOVE WS-MOTIVO             TO RJ-MOTIVO
+000199             MOVE WS-VALOR-CONTROLE     TO RJ-VALOR-CONTROLE
+000200             WRITE REG-REJEITADA
+000201             IF NOT WS-FS-REJEITA-OK
+000202                DISPLAY 'CTBVALID - ERRO NO WRITE DE REJEITA. FS='
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0006
+
+LINE    PG/LN  A...B............................................................
+
+000203                        WS-FS-REJEITA
+000204                PERFORM 9900-ERRO-ARQUIVO THRU 9900-ERRO-ARQUIVO-FIM
+000205             END-IF
+000206             ADD 1                      TO WS-QTD-REJEITADAS
+000207             ADD WS-VALOR-CONTROLE      TO WS-VAL-REJEITADAS
+000208             ADD 1                      TO WS-QTD-MOTIVO (WS-MOTIVO-N).
+000209         2300-GRAVAR-REJEITADA-FIM.
+000210             EXIT.
+000211
+000212         3000-CONFERIR-TRAILER.
+000213        *    COMPLETAR (4.2), DEPOIS DE LER O LOTE TODO:
+000214        *    - SEM TRAILER (WS-ACHOU-TRAILER FALSO): LOTE RECUSADO;
+000215        *    - WS-T-QTD DIFERENTE DE WS-QTD-DETALHES, OU WS-T-VALOR
+000216        *      DIFERENTE DE WS-SOMA-VALORES: LOTE RECUSADO;
+000217        *    - LOTE RECUSADO = MENSAGEM EM WS-MSG-RECUSA E 8 EM WS-RC;
+000218        *    - SE O LOTE CONFERE E HOUVE REJEITADA: 4 EM WS-RC.
+000219             CONTINUE.
+000220         3000-CONFERIR-TRAILER-FIM.
+000221             EXIT.
+000222
+000223         8000-LER-LOTE.
+000224             READ LOTE
+000225             EVALUATE TRUE
+000226                WHEN WS-FS-LOTE-OK
+000227                   CONTINUE
+000228                WHEN WS-FS-LOTE-FIM
+000229                   SET WS-ACABOU-LOTE    TO TRUE
+000230                WHEN OTHER
+000231                   DISPLAY 'CTBVALID - ERRO NO READ DO LOTE. FS='
+000232                           WS-FS-LOTE
+000233                   PERFORM 9900-ERRO-ARQUIVO THRU 9900-ERRO-ARQUIVO-FIM
+000234             END-EVALUATE.
+000235         8000-LER-LOTE-FIM.
+000236             EXIT.
+000237
+000238         9000-FINALIZAR.
+000239             CLOSE LOTE ACEITAS REJEITADAS
+000240             DISPLAY 'CTBVALID - VALIDACAO DO LOTE ' WS-ID-LOTE
+000241                     ' DE ' WS-DATA-PROC
+000242             MOVE WS-QTD-DETALHES        TO WS-QTD-ED
+000243             MOVE WS-SOMA-VALORES        TO WS-VALOR-ED
+000244             DISPLAY 'CTBVALID - DETALHES LIDOS....: ' WS-QTD-ED
+000245                     '  VALOR: ' WS-VALOR-ED
+000246             MOVE WS-T-QTD               TO WS-QTD-ED
+000247             MOVE WS-T-VALOR             TO WS-VALOR-ED
+000248             DISPLAY 'CTBVALID - TRAILER DO LOTE...: ' WS-QTD-ED
+000249                     '  VALOR: ' WS-VALOR-ED
+000250             MOVE WS-QTD-ACEITAS         TO WS-QTD-ED
+000251             MOVE WS-VAL-ACEITAS         TO WS-VALOR-ED
+000252             DISPLAY 'CTBVALID - ACEITAS...........: ' WS-QTD-ED
+000253                     '  VALOR: ' WS-VALOR-ED
+000254             MOVE WS-QTD-REJEITADAS      TO WS-QTD-ED
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Mon Dec 14 2026 20:49:58  Page 0007
+
+LINE    PG/LN  A...B............................................................
+
+000255             MOVE WS-VAL-REJEITADAS      TO WS-VALOR-ED
+000256             DISPLAY 'CTBVALID - REJEITADAS........: ' WS-QTD-ED
+000257                     '  VALOR: ' WS-VALOR-ED
+000258             PERFORM 9100-MOSTRAR-MOTIVO THRU 9100-MOSTRAR-MOTIVO-FIM
+000259                VARYING WS-IND FROM 1 BY 1 UNTIL WS-IND > 7
+000260             IF WS-RC = 8
+000261                DISPLAY 'CTBVALID - LOTE RECUSADO: ' WS-MSG-RECUSA
+000262             END-IF
+000263             DISPLAY 'CTBVALID - RC=' WS-RC
+000264             MOVE WS-RC                  TO RETURN-CODE.
+000265         9000-FINALIZAR-FIM.
+000266             EXIT.
+000267
+000268         9100-MOSTRAR-MOTIVO.
+000269             IF WS-QTD-MOTIVO (WS-IND) > ZERO
+000270                MOVE WS-QTD-MOTIVO (WS-IND) TO WS-QTD-ED
+000271                DISPLAY 'CTBVALID -   MOTIVO ' WS-IND ' '
+000272                        WS-TEXTO-MOTIVO (WS-IND) ': ' WS-QTD-ED
+000273             END-IF.
+000274         9100-MOSTRAR-MOTIVO-FIM.
+000275             EXIT.
+000276
+000277         9900-ERRO-ARQUIVO.
+000278             DISPLAY 'CTBVALID - PROCESSAMENTO INTERROMPIDO. RC=16'
+000279             MOVE 16                     TO RETURN-CODE
+000280             STOP RUN.
+000281         9900-ERRO-ARQUIVO-FIM.
+000282             EXIT.
+
+
+0 warnings in compilation group
+0 errors in compilation group

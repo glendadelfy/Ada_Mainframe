@@ -1,0 +1,13 @@
+//CTBCOMP  JOB ,'CODING TANK COBOL',NOTIFY=&SYSUID,
+//             CLASS=A,MSGCLASS=X
+//*--------------------------------------------------------------------
+//* COMPILA E LIGA UM PROGRAMA DO CODING TANK.
+//* TROQUE O VALOR DE PGM NO SET ABAIXO PELO NOME DO MEMBRO:
+//* CTBVALID (PARTE 1), CTBVALOR (PARTE 3) OU CTBLIQUI (PARTE 4).
+//*--------------------------------------------------------------------
+//         SET PGM=CTBVALID
+//*
+//CL       EXEC IGYWCL
+//COBOL.SYSIN  DD DSN=&SYSUID..CTB.COBOL(&PGM),DISP=SHR
+//COBOL.SYSLIB DD DSN=&SYSUID..CTB.COPY,DISP=SHR
+//LKED.SYSLMOD DD DSN=&SYSUID..CTB.LOAD(&PGM),DISP=SHR
