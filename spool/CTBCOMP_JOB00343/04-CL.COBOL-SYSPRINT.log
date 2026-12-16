@@ -1,0 +1,450 @@
+SIM031I COMPILACAO COM GNUCOBOL (-std=ibm), PROGRAMA CTBVALOR (PRINCIPAL)
+
+ALUNO.CTB.COBOL(CTBVALOR): in paragraph '2000-PROCESSAR':
+ALUNO.CTB.COBOL(CTBVALOR):203: error: SEARCH ALL requires comparision of KEY field
+  201 | 
+  202 |                WHEN WS-TB-BANDEIRA (IDX-TAXA)
+  203 >                     = LT-BANDEIRA
+  204 |                 AND WS-TB-IRD (IDX-TAXA)
+  205 |                     = LT-IRD
+
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0001
+
+LINE    PG/LN  A...B............................................................
+
+000001        *================================================================*
+000002        * PROGRAMA : CTBVALOR (ESQUELETO DO KIT)                         *
+000003        * PARTE 3  : INTERCAMBIO E TARIFA (STEP040)                      *
+000004        * OBJETIVO : CARREGA A TABELA DE TAXAS EM MEMORIA, BUSCA A TAXA  *
+000005        *            DE CADA TRANSACAO COM SEARCH ALL PELA BANDEIRA E    *
+000006        *            PELO IRD E CALCULA O INTERCAMBIO E A TARIFA, COM    *
+000007        *            ARREDONDAMENTO NA SEGUNDA CASA, TRANSACAO A         *
+000008        *            TRANSACAO.                                          *
+000009        * ENTRADAS : DD ORDENADA - CTBLOTE, FB 80 (SAIDA DO SORT)        *
+000010        *            DD TAXAS    - CTBTAXA, FB 80, ORDENADA POR BANDEIRA *
+000011        *                          E IRD                                 *
+000012        * SAIDA    : DD VALORADA - CTBVAL, FB 100                        *
+000013        * RETORNO  : 0 = OK, 8 = TRANSACAO SEM TAXA CADASTRADA,          *
+000014        *            16 = ERRO DE ARQUIVO OU DE TABELA                   *
+000015        *================================================================*
+000016        * ESQUELETO: ARQUIVOS, FILE STATUS, LEITURA, GRAVACAO E SYSOUT   *
+000017        * JA ESTAO PRONTOS. O GRUPO COMPLETA OS TRECHOS "COMPLETAR".     *
+000018        *================================================================*
+000019         IDENTIFICATION DIVISION.
+000020         PROGRAM-ID. CTBVALOR.
+000021
+000022         ENVIRONMENT DIVISION.
+000023         INPUT-OUTPUT SECTION.
+000024         FILE-CONTROL.
+000025             SELECT ORDENADA   ASSIGN TO ORDENADA
+000026                    FILE STATUS IS WS-FS-ORDENADA.
+000027             SELECT TAXAS      ASSIGN TO TAXAS
+000028                    FILE STATUS IS WS-FS-TAXAS.
+000029             SELECT VALORADA   ASSIGN TO VALORADA
+000030                    FILE STATUS IS WS-FS-VALORADA.
+000031
+000032         DATA DIVISION.
+000033         FILE SECTION.
+000034         FD  ORDENADA
+000035             RECORDING MODE IS F.
+000036             COPY CTBLOTE.
+000001C       *================================================================*
+000002C       * CTBLOTE  - LOTE DE COMPENSACAO RECEBIDO PELA PROCESSADORA DO   *
+000003C       *            EMISSOR: HEADER (0), DETALHES (1) E TRAILER (9)     *
+000004C       * LRECL 80, RECFM FB. OS DETALHES CHEGAM FORA DE ORDEM DE RRN.   *
+000005C       *================================================================*
+000006C        01  REG-LOTE.
+000007C            05  LT-TIPO-REGISTRO       PIC X(01).
+000008C                88  LT-HEADER                    VALUE '0'.
+000009C                88  LT-DETALHE                   VALUE '1'.
+000010C                88  LT-TRAILER                   VALUE '9'.
+000011C            05  LT-CORPO               PIC X(79).
+000012C       *--- DETALHE: UMA APRESENTACAO (POSICOES 1 A 80) ----------------*
+000013C            05  LT-DETALHE-R REDEFINES LT-CORPO.
+000014C       *        A = ALFA, B = BETA, G = GAMA                    (POS 2)
+000015C                10  LT-BANDEIRA        PIC X(01).
+000016C       *        REFERENCIA UNICA DA APRESENTACAO (DE 37)     (POS 3-14)
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0002
+
+LINE    PG/LN  A...B............................................................
+
+000017C                10  LT-RRN             PIC X(12).
+000018C                10  LT-NUM-CARTAO      PIC X(16).
+000019C       *        V = VENDA, E = ESTORNO                         (POS 31)
+000020C                10  LT-TIPO-TRANSACAO  PIC X(01).
+000021C                    88  LT-VENDA                 VALUE 'V'.
+000022C                    88  LT-ESTORNO               VALUE 'E'.
+000023C       *        DE 38: BRANCOS QUANDO NAO HOUVE AUTORIZACAO (POS 32-37)
+000024C                10  LT-COD-AUTORIZACAO PIC X(06).
+000025C       *        AAAAMMDD                                     (POS 38-45)
+000026C                10  LT-DATA-COMPRA     PIC 9(08).
+000027C                10  LT-DATA-COMPRA-R REDEFINES LT-DATA-COMPRA.
+000028C                    15  LT-ANO-COMPRA  PIC 9(04).
+000029C                    15  LT-MES-COMPRA  PIC 9(02).
+000030C                    15  LT-DIA-COMPRA  PIC 9(02).
+000031C       *        SEMPRE POSITIVO; O SENTIDO VEM DO TIPO      (POS 46-56)
+000032C                10  LT-VALOR           PIC 9(09)V99.
+000033C       *        INDICADOR DA TAXA DE INTERCAMBIO (IRD)      (POS 57-58)
+000034C                10  LT-IRD             PIC X(02).
+000035C                10  LT-MCC             PIC X(04).
+000036C                10  LT-ESTABELECIMENTO PIC X(12).
+000037C                10  FILLER             PIC X(06).
+000038C       *--- HEADER -----------------------------------------------------*
+000039C            05  LT-HEADER-R REDEFINES LT-CORPO.
+000040C                10  LT-H-DATA-PROC     PIC 9(08).
+000041C                10  LT-H-ID-LOTE       PIC X(08).
+000042C                10  FILLER             PIC X(63).
+000043C       *--- TRAILER: TOTAIS DE CONTROLE DOS DETALHES -------------------*
+000044C            05  LT-TRAILER-R REDEFINES LT-CORPO.
+000045C                10  LT-T-QTD           PIC 9(07).
+000046C                10  LT-T-VALOR         PIC 9(13)V99.
+000047C                10  FILLER             PIC X(57).
+000037         FD  TAXAS
+000038             RECORDING MODE IS F.
+000039             COPY CTBTAXA.
+000001C       *================================================================*
+000002C       * CTBTAXA  - TABELA DE TAXAS DE INTERCAMBIO E DE TARIFA DE       *
+000003C       *            BANDEIRA, POR BANDEIRA E IRD                        *
+000004C       * LRECL 80, RECFM FB. ORDENADA POR BANDEIRA E IRD.               *
+000005C       * TAXAS EM PERCENTUAL COM 4 DECIMAIS (14000 = 1,4000%).          *
+000006C       *================================================================*
+000007C        01  REG-TAXA.
+000008C            05  TX-BANDEIRA            PIC X(01).
+000009C            05  TX-IRD                 PIC X(02).
+000010C            05  TX-DESCRICAO           PIC X(30).
+000011C            05  TX-TAXA-INTERCAMBIO    PIC 9(01)V9(04).
+000012C            05  TX-TARIFA-BANDEIRA     PIC 9(01)V9(04).
+000013C            05  FILLER                 PIC X(37).
+000040         FD  VALORADA
+000041             RECORDING MODE IS F.
+000042             COPY CTBVAL.
+000001C       *================================================================*
+000002C       * CTBVAL   - TRANSACAO VALORADA (LAYOUT FIXO DO DESAFIO)         *
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0003
+
+LINE    PG/LN  A...B............................................................
+
+000003C       * LRECL 100, RECFM FB. GRAVADO PELO CTBVALOR (STEP040), NA       *
+000004C       * ORDEM DO SORT: BANDEIRA, IRD E RRN.                            *
+000005C       *================================================================*
+000006C        01  REG-VALORADA.
+000007C            05  VL-BANDEIRA            PIC X(01).
+000008C            05  VL-RRN                 PIC X(12).
+000009C            05  VL-NUM-CARTAO          PIC X(16).
+000010C            05  VL-TIPO-TRANSACAO      PIC X(01).
+000011C                88  VL-VENDA                     VALUE 'V'.
+000012C                88  VL-ESTORNO                   VALUE 'E'.
+000013C            05  VL-DATA-COMPRA         PIC 9(08).
+000014C            05  VL-VALOR               PIC 9(09)V99.
+000015C            05  VL-IRD                 PIC X(02).
+000016C            05  VL-ESTABELECIMENTO     PIC X(12).
+000017C            05  VL-INTERCAMBIO         PIC 9(07)V99.
+000018C            05  VL-TARIFA              PIC 9(07)V99.
+000019C            05  FILLER                 PIC X(19).
+000043
+000044         WORKING-STORAGE SECTION.
+000045         01  WS-FS-ORDENADA             PIC X(02).
+000046             88  WS-FS-ORD-OK                     VALUE '00'.
+000047             88  WS-FS-ORD-FIM                    VALUE '10'.
+000048         01  WS-FS-TAXAS                PIC X(02).
+000049             88  WS-FS-TAX-OK                     VALUE '00'.
+000050             88  WS-FS-TAX-FIM                    VALUE '10'.
+000051         01  WS-FS-VALORADA             PIC X(02).
+000052             88  WS-FS-VAL-OK                     VALUE '00'.
+000053
+000054         01  WS-FIM-ORDENADA            PIC X(01) VALUE 'N'.
+000055             88  WS-ACABOU-ORDENADA               VALUE 'S'.
+000056         01  WS-FIM-TAXAS               PIC X(01) VALUE 'N'.
+000057             88  WS-ACABOU-TAXAS                  VALUE 'S'.
+000058
+000059        *--- TABELA DE TAXAS EM MEMORIA (SEARCH ALL PELA CHAVE) ---------*
+000060         01  WS-MAX-TAXAS               PIC 9(03) VALUE 50.
+000061         01  WS-QTD-TAXAS               PIC 9(03) VALUE ZERO.
+000062         01  WS-CHAVE-ANTERIOR          PIC X(03) VALUE LOW-VALUES.
+000063        *    COMPLETAR: A TABELA DE TAXAS EM MEMORIA (4.4), ATE 50 LINHAS,
+000064        *    COM OCCURS ... DEPENDING ON WS-QTD-TAXAS, ASCENDING KEY (A
+000065        *    CHAVE E BANDEIRA + IRD) E INDEXED BY, PARA USAR SEARCH ALL.
+000066        *    CADA LINHA GUARDA A CHAVE, A TAXA DE INTERCAMBIO E A TARIFA.
+000067        *--- TABELA DE TAXAS EM MEMORIA --------------------------------*
+000068
+000069         01  WS-TABELA-TAXAS.
+000070             05 WS-TAXA OCCURS 1 TO 50 TIMES
+000071                DEPENDING ON WS-QTD-TAXAS
+000072                ASCENDING KEY IS WS-TB-CHAVE
+000073                INDEXED BY IDX-TAXA.
+000074
+000075                10 WS-TB-CHAVE.
+000076                   15 WS-TB-BANDEIRA     PIC X(01).
+000077                   15 WS-TB-IRD          PIC X(02).
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0004
+
+LINE    PG/LN  A...B............................................................
+
+000078
+000079                10 WS-TB-INTERCAMBIO     PIC 9V9999.
+000080                10 WS-TB-TARIFA          PIC 9V9999.
+000081
+000082
+000083         01  WS-CHAVE-ATUAL.
+000084             05 WS-AT-BANDEIRA           PIC X(01).
+000085             05 WS-AT-IRD                PIC X(02).
+000086
+000087         01  WS-CALC-INTERCAMBIO         PIC 9(13)V9(06).
+000088         01  WS-CALC-TARIFA              PIC 9(13)V9(06).
+000089
+000090         01  WS-RC                      PIC 9(02)     VALUE ZERO.
+000091         01  WS-QTD-LIDAS               PIC 9(07)     VALUE ZERO.
+000092         01  WS-QTD-VALORADAS           PIC 9(07)     VALUE ZERO.
+000093         01  WS-QTD-SEM-TAXA            PIC 9(07)     VALUE ZERO.
+000094         01  WS-TOT-INTERCAMBIO         PIC 9(11)V99  VALUE ZERO.
+000095         01  WS-TOT-TARIFA              PIC 9(11)V99  VALUE ZERO.
+000096
+000097         01  WS-QTD-ED                  PIC ZZZ,ZZ9.
+000098         01  WS-VALOR-ED                PIC Z,ZZZ,ZZZ,ZZ9.99.
+000099
+000100         PROCEDURE DIVISION.
+000101         0000-PRINCIPAL.
+000102             PERFORM 1000-INICIAR THRU 1000-INICIAR-FIM
+000103             PERFORM 2000-PROCESSAR THRU 2000-PROCESSAR-FIM
+000104                UNTIL WS-ACABOU-ORDENADA
+000105             PERFORM 9000-FINALIZAR THRU 9000-FINALIZAR-FIM
+000106             STOP RUN.
+000107         0000-PRINCIPAL-FIM.
+000108             EXIT.
+000109
+000110         1000-INICIAR.
+000111             OPEN INPUT TAXAS
+000112             IF NOT WS-FS-TAX-OK
+000113                DISPLAY 'CTBVALOR - ERRO NO OPEN DE TAXAS. FS='
+000114                        WS-FS-TAXAS
+000115                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000116             END-IF
+000117             OPEN INPUT ORDENADA
+000118             IF NOT WS-FS-ORD-OK
+000119                DISPLAY 'CTBVALOR - ERRO NO OPEN DE ORDENADA. FS='
+000120                        WS-FS-ORDENADA
+000121                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000122             END-IF
+000123             OPEN OUTPUT VALORADA
+000124             IF NOT WS-FS-VAL-OK
+000125                DISPLAY 'CTBVALOR - ERRO NO OPEN DE VALORADA. FS='
+000126                        WS-FS-VALORADA
+000127                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000128             END-IF
+000129             PERFORM 1100-CARREGAR-TAXAS THRU 1100-CARREGAR-TAXAS-FIM
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0005
+
+LINE    PG/LN  A...B............................................................
+
+000130             CLOSE TAXAS
+000131             PERFORM 8000-LER-ORDENADA THRU 8000-LER-ORDENADA-FIM.
+000132         1000-INICIAR-FIM.
+000133             EXIT.
+000134
+000135         1100-CARREGAR-TAXAS.
+000136             PERFORM 8100-LER-TAXA THRU 8100-LER-TAXA-FIM
+000137             PERFORM 1110-GUARDAR-TAXA THRU 1110-GUARDAR-TAXA-FIM
+000138                UNTIL WS-ACABOU-TAXAS
+000139             MOVE WS-QTD-TAXAS           TO WS-QTD-ED
+000140             DISPLAY 'CTBVALOR - TAXAS CARREGADAS..: ' WS-QTD-ED.
+000141         1100-CARREGAR-TAXAS-FIM.
+000142             EXIT.
+000143
+000144         1110-GUARDAR-TAXA.
+000145             IF WS-QTD-TAXAS = WS-MAX-TAXAS
+000146                DISPLAY 'CTBVALOR - TABELA DE TAXAS COM MAIS DE '
+000147                        WS-MAX-TAXAS ' LINHAS'
+000148                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000149             END-IF
+000150             MOVE TX-BANDEIRA TO WS-AT-BANDEIRA
+000151             MOVE TX-IRD      TO WS-AT-IRD
+000152
+000153        *    SEARCH ALL EXIGE ORDENACAO RIGOROSA
+000154
+000155             IF WS-CHAVE-ATUAL NOT > WS-CHAVE-ANTERIOR
+000156                DISPLAY
+000157                   'CTBVALOR - TABELA DE TAXAS FORA DE ORDEM. '
+000158                   'BANDEIRA=' TX-BANDEIRA
+000159                   ' IRD=' TX-IRD
+000160
+000161                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000162             END-IF
+000163
+000164             ADD 1 TO WS-QTD-TAXAS
+000165
+000166             MOVE TX-BANDEIRA
+000167               TO WS-TB-BANDEIRA (WS-QTD-TAXAS)
+000168
+000169             MOVE TX-IRD
+000170               TO WS-TB-IRD (WS-QTD-TAXAS)
+000171
+000172             MOVE TX-TAXA-INTERCAMBIO
+000173               TO WS-TB-INTERCAMBIO (WS-QTD-TAXAS)
+000174
+000175             MOVE TX-TARIFA-BANDEIRA
+000176               TO WS-TB-TARIFA (WS-QTD-TAXAS)
+000177
+000178             MOVE WS-CHAVE-ATUAL
+000179               TO WS-CHAVE-ANTERIOR
+000180        *    COMPLETAR: SOMAR 1 EM WS-QTD-TAXAS E GUARDAR NA TABELA A
+000181        *    LINHA LIDA (TX-BANDEIRA, TX-IRD, TX-TAXA-INTERCAMBIO E
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0006
+
+LINE    PG/LN  A...B............................................................
+
+000182        *    TX-TARIFA-BANDEIRA). O SEARCH ALL EXIGE A TABELA EM ORDEM:
+000183        *    SE A CHAVE (REG-TAXA (1:3)) NAO FOR MAIOR QUE
+000184        *    WS-CHAVE-ANTERIOR, MOSTRE O ERRO E VA PARA 9900-ERRO.
+000185             PERFORM 8100-LER-TAXA THRU 8100-LER-TAXA-FIM.
+000186         1110-GUARDAR-TAXA-FIM.
+000187             EXIT.
+000188
+000189         2000-PROCESSAR.
+000190             ADD 1                       TO WS-QTD-LIDAS
+000191             SEARCH ALL WS-TAXA
+000192
+000193                 AT END
+000194                    ADD 1 TO WS-QTD-SEM-TAXA
+000195
+000196                    DISPLAY
+000197                       'CTBVALOR - TAXA NAO ENCONTRADA. '
+000198                       'RRN=' LT-RRN
+000199                       ' BANDEIRA=' LT-BANDEIRA
+000200                       ' IRD=' LT-IRD
+000201
+000202                 WHEN WS-TB-BANDEIRA (IDX-TAXA)
+000203                      = LT-BANDEIRA
+error: SEARCH ALL requires comparision of KEY field
+000204                  AND WS-TB-IRD (IDX-TAXA)
+000205                      = LT-IRD
+000206
+000207                      PERFORM 2100-CALCULAR
+000208             END-SEARCH
+000209        *    COMPLETAR (4.4): BUSCAR A TAXA DA TRANSACAO COM SEARCH ALL
+000210        *    PELA CHAVE LT-BANDEIRA + LT-IRD.
+000211        *    - ACHOU: PERFORM 2100-CALCULAR;
+000212        *    - NAO ACHOU (AT END): SOMAR 1 EM WS-QTD-SEM-TAXA E MOSTRAR NO
+000213        *      SYSOUT O RRN, A BANDEIRA E O IRD.
+000214             PERFORM 8000-LER-ORDENADA THRU 8000-LER-ORDENADA-FIM.
+000215         2000-PROCESSAR-FIM.
+000216             EXIT.
+000217
+000218         2100-CALCULAR.
+000219             MOVE SPACES                 TO REG-VALORADA
+000220             MOVE LT-BANDEIRA            TO VL-BANDEIRA
+000221             MOVE LT-RRN                 TO VL-RRN
+000222             MOVE LT-NUM-CARTAO          TO VL-NUM-CARTAO
+000223             MOVE LT-TIPO-TRANSACAO      TO VL-TIPO-TRANSACAO
+000224             MOVE LT-DATA-COMPRA         TO VL-DATA-COMPRA
+000225             MOVE LT-VALOR               TO VL-VALOR
+000226             MOVE LT-IRD                 TO VL-IRD
+000227             MOVE LT-ESTABELECIMENTO     TO VL-ESTABELECIMENTO
+000228        *    COMPLETAR (4.4): CALCULAR VL-INTERCAMBIO E VL-TARIFA COM A
+000229        *    TAXA ACHADA NA TABELA, ARREDONDANDO (ROUNDED) NA SEGUNDA
+000230        *    CASA: VALOR X TAXA / 100.
+000231             COMPUTE WS-CALC-INTERCAMBIO =
+000232                     (LT-VALOR *
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0007
+
+LINE    PG/LN  A...B............................................................
+
+000233                      WS-TB-INTERCAMBIO (IDX-TAXA))
+000234                     / 100
+000235
+000236             COMPUTE WS-CALC-TARIFA =
+000237                     (LT-VALOR *
+000238                      WS-TB-TARIFA (IDX-TAXA))
+000239                     / 100
+000240
+000241        *    ARREDONDAMENTO TRANSACAO A TRANSACAO
+000242
+000243             COMPUTE VL-INTERCAMBIO ROUNDED =
+000244                     WS-CALC-INTERCAMBIO
+000245
+000246             COMPUTE VL-TARIFA ROUNDED =
+000247                     WS-CALC-TARIFA
+000248             MOVE ZERO TO VL-INTERCAMBIO VL-TARIFA
+000249             WRITE REG-VALORADA
+000250             IF NOT WS-FS-VAL-OK
+000251                DISPLAY 'CTBVALOR - ERRO NO WRITE DE VALORADA. FS='
+000252                        WS-FS-VALORADA
+000253                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000254             END-IF
+000255             ADD 1                       TO WS-QTD-VALORADAS
+000256             ADD VL-INTERCAMBIO          TO WS-TOT-INTERCAMBIO
+000257             ADD VL-TARIFA               TO WS-TOT-TARIFA.
+000258         2100-CALCULAR-FIM.
+000259             EXIT.
+000260
+000261         8000-LER-ORDENADA.
+000262             READ ORDENADA
+000263             EVALUATE TRUE
+000264                WHEN WS-FS-ORD-OK
+000265                   CONTINUE
+000266                WHEN WS-FS-ORD-FIM
+000267                   SET WS-ACABOU-ORDENADA TO TRUE
+000268                WHEN OTHER
+000269                   DISPLAY 'CTBVALOR - ERRO NO READ DE ORDENADA. FS='
+000270                           WS-FS-ORDENADA
+000271                   PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000272             END-EVALUATE.
+000273         8000-LER-ORDENADA-FIM.
+000274             EXIT.
+000275
+000276         8100-LER-TAXA.
+000277             READ TAXAS
+000278             EVALUATE TRUE
+000279                WHEN WS-FS-TAX-OK
+000280                   CONTINUE
+000281                WHEN WS-FS-TAX-FIM
+000282                   SET WS-ACABOU-TAXAS   TO TRUE
+000283                WHEN OTHER
+000284                   DISPLAY 'CTBVALOR - ERRO NO READ DE TAXAS. FS='
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0008
+
+LINE    PG/LN  A...B............................................................
+
+000285                           WS-FS-TAXAS
+000286                   PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000287             END-EVALUATE.
+000288         8100-LER-TAXA-FIM.
+000289             EXIT.
+000290
+000291         9000-FINALIZAR.
+000292             CLOSE ORDENADA VALORADA
+000293             MOVE WS-QTD-LIDAS           TO WS-QTD-ED
+000294             DISPLAY 'CTBVALOR - TRANSACOES LIDAS..: ' WS-QTD-ED
+000295             MOVE WS-QTD-VALORADAS       TO WS-QTD-ED
+000296             DISPLAY 'CTBVALOR - VALORADAS.........: ' WS-QTD-ED
+000297             MOVE WS-QTD-SEM-TAXA        TO WS-QTD-ED
+000298             DISPLAY 'CTBVALOR - SEM TAXA..........: ' WS-QTD-ED
+000299             MOVE WS-TOT-INTERCAMBIO     TO WS-VALOR-ED
+000300             DISPLAY 'CTBVALOR - SOMA INTERCAMBIO..: ' WS-VALOR-ED
+000301             MOVE WS-TOT-TARIFA          TO WS-VALOR-ED
+000302             DISPLAY 'CTBVALOR - SOMA TARIFA.......: ' WS-VALOR-ED
+000303             IF WS-QTD-SEM-TAXA > ZERO
+000304                MOVE 8                   TO WS-RC
+000305             ELSE
+000306                MOVE 0 TO WS-RC
+000307             END-IF
+000308             DISPLAY 'CTBVALOR - RC=' WS-RC
+000309             MOVE WS-RC                  TO RETURN-CODE.
+000310         9000-FINALIZAR-FIM.
+000311             EXIT.
+000312
+000313         9900-ERRO.
+000314             DISPLAY 'CTBVALOR - PROCESSAMENTO INTERROMPIDO. RC=16'
+000315             MOVE 16                     TO RETURN-CODE
+000316             STOP RUN.
+000317         9900-ERRO-FIM.
+000318             EXIT.
+
+
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:39:31  Page 0009
+
+Error/Warning summary:
+
+ALUNO.CTB.COBOL(CTBVALOR):203: error: SEARCH ALL requires comparision of KEY field
+
+0 warnings in compilation group
+1 error in compilation group

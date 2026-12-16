@@ -64,6 +64,30 @@
       *    COM OCCURS ... DEPENDING ON WS-QTD-TAXAS, ASCENDING KEY (A
       *    CHAVE E BANDEIRA + IRD) E INDEXED BY, PARA USAR SEARCH ALL.
       *    CADA LINHA GUARDA A CHAVE, A TAXA DE INTERCAMBIO E A TARIFA.
+      *--- TABELA DE TAXAS EM MEMORIA --------------------------------*
+       01 WS-CHAVE-BUSCA.
+           05 WS-BUSCA-BANDEIRA PIC X(01).
+           05 WS-BUSCA-IRD      PIC X(02).
+       01  WS-TABELA-TAXAS.
+           05 WS-TAXA OCCURS 1 TO 50 TIMES
+              DEPENDING ON WS-QTD-TAXAS
+              ASCENDING KEY IS WS-TB-CHAVE
+              INDEXED BY IDX-TAXA.
+
+              10 WS-TB-CHAVE.
+                 15 WS-TB-BANDEIRA     PIC X(01).
+                 15 WS-TB-IRD          PIC X(02).
+
+              10 WS-TB-INTERCAMBIO     PIC 9V9999.
+              10 WS-TB-TARIFA          PIC 9V9999.
+
+
+       01  WS-CHAVE-ATUAL.
+           05 WS-AT-BANDEIRA           PIC X(01).
+           05 WS-AT-IRD                PIC X(02).
+
+       01  WS-CALC-INTERCAMBIO         PIC 9(13)V9(06).
+       01  WS-CALC-TARIFA              PIC 9(13)V9(06).
 
        01  WS-RC                      PIC 9(02)     VALUE ZERO.
        01  WS-QTD-LIDAS               PIC 9(07)     VALUE ZERO.
@@ -125,6 +149,36 @@
                       WS-MAX-TAXAS ' LINHAS'
               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
            END-IF
+           MOVE TX-BANDEIRA TO WS-AT-BANDEIRA
+           MOVE TX-IRD      TO WS-AT-IRD
+
+      *    SEARCH ALL
+
+           IF WS-CHAVE-ATUAL NOT > WS-CHAVE-ANTERIOR
+              DISPLAY
+                 'CTBVALOR - TABELA DE TAXAS FORA DE ORDEM. '
+                 'BANDEIRA=' TX-BANDEIRA
+                 ' IRD=' TX-IRD
+
+              PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+           END-IF
+
+           ADD 1 TO WS-QTD-TAXAS
+
+           MOVE TX-BANDEIRA
+             TO WS-TB-BANDEIRA (WS-QTD-TAXAS)
+
+           MOVE TX-IRD
+             TO WS-TB-IRD (WS-QTD-TAXAS)
+
+           MOVE TX-TAXA-INTERCAMBIO
+             TO WS-TB-INTERCAMBIO (WS-QTD-TAXAS)
+
+           MOVE TX-TARIFA-BANDEIRA
+             TO WS-TB-TARIFA (WS-QTD-TAXAS)
+
+           MOVE WS-CHAVE-ATUAL
+             TO WS-CHAVE-ANTERIOR
       *    COMPLETAR: SOMAR 1 EM WS-QTD-TAXAS E GUARDAR NA TABELA A
       *    LINHA LIDA (TX-BANDEIRA, TX-IRD, TX-TAXA-INTERCAMBIO E
       *    TX-TARIFA-BANDEIRA). O SEARCH ALL EXIGE A TABELA EM ORDEM:
@@ -135,7 +189,27 @@
            EXIT.
 
        2000-PROCESSAR.
+           MOVE LT-BANDEIRA TO WS-BUSCA-BANDEIRA
+           MOVE LT-IRD      TO WS-BUSCA-IRD
+
            ADD 1                       TO WS-QTD-LIDAS
+           SEARCH ALL WS-TAXA
+
+               AT END
+                  ADD 1 TO WS-QTD-SEM-TAXA
+
+                  DISPLAY
+                     'CTBVALOR - TAXA NAO ENCONTRADA. '
+                     'RRN=' LT-RRN
+                     ' BANDEIRA=' LT-BANDEIRA
+                     ' IRD=' LT-IRD
+
+               WHEN WS-TB-CHAVE (IDX-TAXA)
+                    = WS-CHAVE-BUSCA
+
+                    PERFORM 2100-CALCULAR
+
+           END-SEARCH
       *    COMPLETAR (4.4): BUSCAR A TAXA DA TRANSACAO COM SEARCH ALL
       *    PELA CHAVE LT-BANDEIRA + LT-IRD.
       *    - ACHOU: PERFORM 2100-CALCULAR;
@@ -158,7 +232,23 @@
       *    COMPLETAR (4.4): CALCULAR VL-INTERCAMBIO E VL-TARIFA COM A
       *    TAXA ACHADA NA TABELA, ARREDONDANDO (ROUNDED) NA SEGUNDA
       *    CASA: VALOR X TAXA / 100.
-           MOVE ZERO TO VL-INTERCAMBIO VL-TARIFA
+           COMPUTE WS-CALC-INTERCAMBIO =
+                   (LT-VALOR *
+                    WS-TB-INTERCAMBIO (IDX-TAXA))
+                   / 100
+
+           COMPUTE WS-CALC-TARIFA =
+                   (LT-VALOR *
+                    WS-TB-TARIFA (IDX-TAXA))
+                   / 100
+
+      *    ARREDONDAMENTO TRANSACAO A TRANSACAO
+
+           COMPUTE VL-INTERCAMBIO ROUNDED =
+                   WS-CALC-INTERCAMBIO
+
+           COMPUTE VL-TARIFA ROUNDED =
+                   WS-CALC-TARIFA
            WRITE REG-VALORADA
            IF NOT WS-FS-VAL-OK
               DISPLAY 'CTBVALOR - ERRO NO WRITE DE VALORADA. FS='
@@ -215,6 +305,8 @@
            DISPLAY 'CTBVALOR - SOMA TARIFA.......: ' WS-VALOR-ED
            IF WS-QTD-SEM-TAXA > ZERO
               MOVE 8                   TO WS-RC
+           ELSE 
+              MOVE 0 TO WS-RC
            END-IF
            DISPLAY 'CTBVALOR - RC=' WS-RC
            MOVE WS-RC                  TO RETURN-CODE.
