@@ -1,4 +1,4 @@
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0001
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0001
 
 LINE    PG/LN  A...B............................................................
 
@@ -54,7 +54,7 @@ LINE    PG/LN  A...B............................................................
 000014C       *        A = ALFA, B = BETA, G = GAMA                    (POS 2)
 000015C                10  LT-BANDEIRA        PIC X(01).
 000016C       *        REFERENCIA UNICA DA APRESENTACAO (DE 37)     (POS 3-14)
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0002
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0002
 
 LINE    PG/LN  A...B............................................................
 
@@ -110,7 +110,7 @@ LINE    PG/LN  A...B............................................................
 000042             COPY CTBVAL.
 000001C       *================================================================*
 000002C       * CTBVAL   - TRANSACAO VALORADA (LAYOUT FIXO DO DESAFIO)         *
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0003
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0003
 
 LINE    PG/LN  A...B............................................................
 
@@ -166,7 +166,7 @@ LINE    PG/LN  A...B............................................................
 000075                INDEXED BY IDX-TAXA.
 000076
 000077                10 WS-TB-CHAVE.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0004
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0004
 
 LINE    PG/LN  A...B............................................................
 
@@ -222,7 +222,7 @@ LINE    PG/LN  A...B............................................................
 000127                DISPLAY 'CTBVALOR - ERRO NO OPEN DE VALORADA. FS='
 000128                        WS-FS-VALORADA
 000129                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0005
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0005
 
 LINE    PG/LN  A...B............................................................
 
@@ -251,7 +251,7 @@ LINE    PG/LN  A...B............................................................
 000152             MOVE TX-BANDEIRA TO WS-AT-BANDEIRA
 000153             MOVE TX-IRD      TO WS-AT-IRD
 000154
-000155        *    SEARCH ALL EXIGE ORDENACAO RIGOROSA
+000155        *    SEARCH ALL
 000156
 000157             IF WS-CHAVE-ATUAL NOT > WS-CHAVE-ANTERIOR
 000158                DISPLAY
@@ -278,7 +278,7 @@ LINE    PG/LN  A...B............................................................
 000179
 000180             MOVE WS-CHAVE-ATUAL
 000181               TO WS-CHAVE-ANTERIOR
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0006
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0006
 
 LINE    PG/LN  A...B............................................................
 
@@ -334,7 +334,7 @@ LINE    PG/LN  A...B............................................................
 000231             MOVE LT-ESTABELECIMENTO     TO VL-ESTABELECIMENTO
 000232        *    COMPLETAR (4.4): CALCULAR VL-INTERCAMBIO E VL-TARIFA COM A
 000233        *    TAXA ACHADA NA TABELA, ARREDONDANDO (ROUNDED) NA SEGUNDA
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0007
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0007
 
 LINE    PG/LN  A...B............................................................
 
@@ -390,7 +390,7 @@ LINE    PG/LN  A...B............................................................
 000283                   CONTINUE
 000284                WHEN WS-FS-TAX-FIM
 000285                   SET WS-ACABOU-TAXAS   TO TRUE
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 06:47:01  Page 0008
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALO Wed Dec 16 2026 20:38:55  Page 0008
 
 LINE    PG/LN  A...B............................................................
 

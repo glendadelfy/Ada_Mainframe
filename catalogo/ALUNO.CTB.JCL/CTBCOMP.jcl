@@ -5,7 +5,7 @@
 //* TROQUE O VALOR DE PGM NO SET ABAIXO PELO NOME DO MEMBRO:
 //* CTBVALID (PARTE 1), CTBVALOR (PARTE 3) OU CTBLIQUI (PARTE 4).
 //*--------------------------------------------------------------------
-//         SET PGM=CTBVALOR
+//         SET PGM=CTBVALID
 //*
 //CL       EXEC IGYWCL
 //COBOL.SYSIN  DD DSN=&SYSUID..CTB.COBOL(&PGM),DISP=SHR

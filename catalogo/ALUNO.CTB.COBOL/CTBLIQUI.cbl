@@ -1,5 +1,4 @@
-      *================================================================*
-      * PROGRAMA : CTBLIQUI (ESQUELETO DO KIT)                         *
+      * PROGRAMA : CTBLIQUI                                            *
       * PARTE 4  : RELATORIO DE LIQUIDACAO (STEP050)                   *
       * OBJETIVO : LISTA AS TRANSACOES VALORADAS COM O CARTAO          *
       *            MASCARADO, TOTALIZA POR BANDEIRA (QUEBRA), CALCULA  *
@@ -17,10 +16,6 @@
       * SAIDA    : DD RELATO   - RELATORIO, FB 132                     *
       * RETORNO  : 0 = LOTE FECHADO, 8 = FECHAMENTO NAO CONFERE,       *
       *            16 = ERRO DE ARQUIVO                                *
-      *================================================================*
-      * ESQUELETO: ARQUIVOS, FILE STATUS, LEITURAS, LINHAS DO          *
-      * RELATORIO E IMPRESSAO JA ESTAO PRONTOS. O GRUPO COMPLETA OS    *
-      * TRECHOS "COMPLETAR".                                           *
       *================================================================*
        IDENTIFICATION DIVISION.
        PROGRAM-ID. CTBLIQUI.
@@ -279,11 +274,16 @@
            EXIT.
 
        2000-PROCESSAR.
-      *    COMPLETAR (4.8): QUEBRA POR BANDEIRA.
-      *    - QUANDO VL-BANDEIRA MUDAR EM RELACAO A WS-BANDEIRA-ATUAL:
-      *      FECHAR A BANDEIRA ANTERIOR (2300-FECHAR-BANDEIRA), SE
-      *      HOUVER, E ABRIR A NOVA (2100-ABRIR-BANDEIRA);
-      *    - DEPOIS, IMPRIMIR A TRANSACAO (2200-DETALHE).
+      *    (4.8) QUEBRA POR BANDEIRA. WS-BANDEIRA-ATUAL EM BRANCO
+      *    INDICA QUE AINDA NAO HA BANDEIRA ABERTA PARA FECHAR.
+           IF VL-BANDEIRA NOT = WS-BANDEIRA-ATUAL
+              IF WS-BANDEIRA-ATUAL NOT = SPACES
+                 PERFORM 2300-FECHAR-BANDEIRA
+                    THRU 2300-FECHAR-BANDEIRA-FIM
+              END-IF
+              PERFORM 2100-ABRIR-BANDEIRA THRU 2100-ABRIR-BANDEIRA-FIM
+           END-IF
+           PERFORM 2200-DETALHE THRU 2200-DETALHE-FIM
            PERFORM 8000-LER-VALORADA THRU 8000-LER-VALORADA-FIM.
        2000-PROCESSAR-FIM.
            EXIT.
@@ -320,12 +320,20 @@
            MOVE VL-VALOR               TO WS-D-VALOR
            MOVE VL-INTERCAMBIO         TO WS-D-INTERCAMBIO
            MOVE VL-TARIFA              TO WS-D-TARIFA
-      *    COMPLETAR (4.5):
-      *    - VENDA: "VENDA" EM WS-D-TIPO, SOMAR QUANTIDADE E VALOR DE
-      *      VENDAS DA BANDEIRA E SOMAR O INTERCAMBIO;
-      *    - ESTORNO: "ESTORNO" EM WS-D-TIPO, SOMAR QUANTIDADE E VALOR
-      *      DE ESTORNOS E SUBTRAIR O INTERCAMBIO;
-      *    - NOS DOIS CASOS, SOMAR A TARIFA EM WS-BAND-TARIFA.
+      *    (4.5) O ESTORNO DEVOLVE O INTERCAMBIO (SUBTRAI), MAS A
+      *    TARIFA E CUSTO NOS DOIS CASOS (SEMPRE SOMA).
+           IF VL-VENDA
+              MOVE 'VENDA'             TO WS-D-TIPO
+              ADD 1                    TO WS-BAND-QTD-VENDAS
+              ADD VL-VALOR             TO WS-BAND-VAL-VENDAS
+              ADD VL-INTERCAMBIO       TO WS-BAND-INTERCAMBIO
+           ELSE
+              MOVE 'ESTORNO'           TO WS-D-TIPO
+              ADD 1                    TO WS-BAND-QTD-ESTORNOS
+              ADD VL-VALOR             TO WS-BAND-VAL-ESTORNOS
+              SUBTRACT VL-INTERCAMBIO  FROM WS-BAND-INTERCAMBIO
+           END-IF
+           ADD VL-TARIFA               TO WS-BAND-TARIFA
            ADD 1                       TO WS-ACE-QTD
            ADD VL-VALOR                TO WS-ACE-VALOR
            MOVE WS-DETALHE             TO WS-LINHA
@@ -334,7 +342,11 @@
            EXIT.
 
        2300-FECHAR-BANDEIRA.
-      *    COMPLETAR (4.5): CALCULAR WS-BAND-POSICAO.
+      *    (4.5) POSICAO = VENDAS - ESTORNOS - INTERCAMBIO + TARIFAS
+           COMPUTE WS-BAND-POSICAO = WS-BAND-VAL-VENDAS
+                                   - WS-BAND-VAL-ESTORNOS
+                                   - WS-BAND-INTERCAMBIO
+                                   + WS-BAND-TARIFA
            MOVE SPACES                 TO WS-SUB-QTD-VALOR
            MOVE 'VENDAS'               TO WS-SQ-ROTULO
            MOVE WS-BAND-QTD-VENDAS     TO WS-SQ-QTD
@@ -352,7 +364,12 @@
            MOVE WS-BAND-TARIFA         TO WS-SQ-VALOR
            PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
            MOVE 'POSICAO LIQUIDA COM A BANDEIRA' TO WS-SQ-ROTULO
-      *    COMPLETAR: MOVER PARA WS-SQ-VALOR A POSICAO SEM SINAL.
+      *    POSICAO SEM SINAL: O SENTIDO APARECE NA SITUACAO.
+           IF WS-BAND-POSICAO < ZERO
+              COMPUTE WS-SQ-VALOR = WS-BAND-POSICAO * -1
+           ELSE
+              MOVE WS-BAND-POSICAO     TO WS-SQ-VALOR
+           END-IF
            PERFORM 2400-SITUACAO THRU 2400-SITUACAO-FIM
            MOVE WS-SITUACAO            TO WS-SQ-SITUACAO
            PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
@@ -362,9 +379,15 @@
 
       *--- DEVOLVE EM WS-SITUACAO A SITUACAO DE WS-BAND-POSICAO -------*
        2400-SITUACAO.
-      *    COMPLETAR (4.5): "A PAGAR", "A RECEBER" OU "ZERADA" EM
-      *    WS-SITUACAO, CONFORME O SINAL DE WS-BAND-POSICAO.
-           MOVE SPACES                 TO WS-SITUACAO.
+      *    (4.5) A SITUACAO VEM DO SINAL DE WS-BAND-POSICAO.
+           EVALUATE TRUE
+              WHEN WS-BAND-POSICAO > ZERO
+                 MOVE 'A PAGAR'        TO WS-SITUACAO
+              WHEN WS-BAND-POSICAO < ZERO
+                 MOVE 'A RECEBER'      TO WS-SITUACAO
+              WHEN OTHER
+                 MOVE 'ZERADA'         TO WS-SITUACAO
+           END-EVALUATE.
        2400-SITUACAO-FIM.
            EXIT.
 
@@ -424,10 +447,14 @@
            MOVE WS-SOMA-QTD            TO WS-FL-QTD
            MOVE WS-SOMA-VALOR          TO WS-FL-VALOR
            PERFORM 8700-IMPRIMIR-FEC THRU 8700-IMPRIMIR-FEC-FIM
-      *    COMPLETAR (4.6): COMPARAR A SOMA COM O TRAILER (QUANTIDADE
-      *    E VALOR) E MOVER PARA WS-LINHA A SITUACAO DO FECHAMENTO.
-      *    SE NAO CONFERIR, 8 EM WS-RC.
-           MOVE 'SITUACAO: COMPLETAR'  TO WS-LINHA
+      *    (4.6) SO FECHA SE QUANTIDADE E VALOR FOREM IGUAIS AO TRAILER
+           IF WS-SOMA-QTD = WS-T-QTD
+              AND WS-SOMA-VALOR = WS-T-VALOR
+              MOVE 'SITUACAO: LOTE FECHADO' TO WS-LINHA
+           ELSE
+              MOVE 'SITUACAO: FECHAMENTO NAO CONFERE' TO WS-LINHA
+              MOVE 8                   TO WS-RC
+           END-IF
            PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
            DISPLAY 'CTBLIQUI - ' WS-LINHA (1:60).
        3200-FECHAMENTO-FIM.
@@ -476,10 +503,10 @@
            EXIT.
 
        9800-MASCARAR-CARTAO.
-      *    COMPLETAR (4.7): MONTAR EM WS-CARTAO-MASC O CARTAO DE
-      *    WS-CARTAO-ABERTO COM OS 6 PRIMEIROS E OS 4 ULTIMOS DIGITOS E
-      *    ASTERISCOS NO MEIO.
-           MOVE SPACES                 TO WS-CARTAO-MASC.
+      *    (4.7) PCI DSS: 6 PRIMEIROS + 6 ASTERISCOS + 4 ULTIMOS.
+           MOVE ALL '*'                TO WS-CARTAO-MASC
+           MOVE WS-CARTAO-ABERTO (1:6)  TO WS-CARTAO-MASC (1:6)
+           MOVE WS-CARTAO-ABERTO (13:4) TO WS-CARTAO-MASC (13:4).
        9800-MASCARAR-CARTAO-FIM.
            EXIT.
 
@@ -489,3 +516,4 @@
            STOP RUN.
        9900-ERRO-FIM.
            EXIT.
+           

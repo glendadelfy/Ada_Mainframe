@@ -1,0 +1,19 @@
+//CTBGDG   JOB ,'CODING TANK COBOL',NOTIFY=&SYSUID,
+//             CLASS=A,MSGCLASS=X
+//*--------------------------------------------------------------------
+//* CRIA A BASE GDG DO RELATORIO DE LIQUIDACAO.
+//* EXECUTAR UMA UNICA VEZ, ANTES DO PRIMEIRO CTBJOB. SE A BASE JA
+//* EXISTE, O DEFINE TERMINA COM ERRO (RC 12) E NADA E PERDIDO.
+//* SE O SEU USUARIO NAO FOR ALUNO, TROQUE O NOME NO NAME ABAIXO.
+//*   LIMIT(7)  GUARDA AS 7 ULTIMAS GERACOES
+//*   NOEMPTY   AO PASSAR DO LIMITE, SAI SO A MAIS ANTIGA
+//*   SCRATCH   A GERACAO QUE SAI TAMBEM E APAGADA DO DISCO
+//*--------------------------------------------------------------------
+//STEP010  EXEC PGM=IDCAMS
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD *
+  DEFINE GDG (NAME(ALUNO.CTB.RELATO) -
+              LIMIT(7)               -
+              NOEMPTY                -
+              SCRATCH)
+/*
