@@ -1,0 +1,652 @@
+SIM031I COMPILACAO COM GNUCOBOL (-std=ibm), PROGRAMA CTBLIQUI (PRINCIPAL)
+
+
+
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0001
+
+LINE    PG/LN  A...B............................................................
+
+000001        * PROGRAMA : CTBLIQUI                                            *
+000002        * PARTE 4  : RELATORIO DE LIQUIDACAO (STEP050)                   *
+000003        * OBJETIVO : LISTA AS TRANSACOES VALORADAS COM O CARTAO          *
+000004        *            MASCARADO, TOTALIZA POR BANDEIRA (QUEBRA), CALCULA  *
+000005        *            A POSICAO LIQUIDA DO EMISSOR COM CADA BANDEIRA E    *
+000006        *            FECHA O LOTE: ACEITAS + REJEITADAS = TRAILER.       *
+000007        * REGRA    : POSICAO = VENDAS - ESTORNOS                         *
+000008        *                    - (INTERCAMBIO DAS VENDAS                   *
+000009        *                       - INTERCAMBIO DOS ESTORNOS)              *
+000010        *                    + TARIFAS (DE VENDAS E DE ESTORNOS)         *
+000011        *            POSITIVA = A PAGAR A BANDEIRA                       *
+000012        *            NEGATIVA = A RECEBER DA BANDEIRA                    *
+000013        * ENTRADAS : DD VALORADA - CTBVAL,  FB 100, POR BANDEIRA/IRD/RRN *
+000014        *            DD REJEITA  - CTBREJ,  FB 100                       *
+000015        *            DD LOTE     - CTBLOTE, FB 80 (HEADER E TRAILER)     *
+000016        * SAIDA    : DD RELATO   - RELATORIO, FB 132                     *
+000017        * RETORNO  : 0 = LOTE FECHADO, 8 = FECHAMENTO NAO CONFERE,       *
+000018        *            16 = ERRO DE ARQUIVO                                *
+000019        *================================================================*
+000020         IDENTIFICATION DIVISION.
+000021         PROGRAM-ID. CTBLIQUI.
+000022
+000023         ENVIRONMENT DIVISION.
+000024         INPUT-OUTPUT SECTION.
+000025         FILE-CONTROL.
+000026             SELECT VALORADA   ASSIGN TO VALORADA
+000027                    FILE STATUS IS WS-FS-VALORADA.
+000028             SELECT REJEITADAS ASSIGN TO REJEITA
+000029                    FILE STATUS IS WS-FS-REJEITA.
+000030             SELECT LOTE       ASSIGN TO LOTE
+000031                    FILE STATUS IS WS-FS-LOTE.
+000032             SELECT RELATORIO  ASSIGN TO RELATO
+000033                    FILE STATUS IS WS-FS-RELATO.
+000034
+000035         DATA DIVISION.
+000036         FILE SECTION.
+000037         FD  VALORADA
+000038             RECORDING MODE IS F.
+000039             COPY CTBVAL.
+000001C       *================================================================*
+000002C       * CTBVAL   - TRANSACAO VALORADA (LAYOUT FIXO DO DESAFIO)         *
+000003C       * LRECL 100, RECFM FB. GRAVADO PELO CTBVALOR (STEP040), NA       *
+000004C       * ORDEM DO SORT: BANDEIRA, IRD E RRN.                            *
+000005C       *================================================================*
+000006C        01  REG-VALORADA.
+000007C            05  VL-BANDEIRA            PIC X(01).
+000008C            05  VL-RRN                 PIC X(12).
+000009C            05  VL-NUM-CARTAO          PIC X(16).
+000010C            05  VL-TIPO-TRANSACAO      PIC X(01).
+000011C                88  VL-VENDA                     VALUE 'V'.
+000012C                88  VL-ESTORNO                   VALUE 'E'.
+000013C            05  VL-DATA-COMPRA         PIC 9(08).
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0002
+
+LINE    PG/LN  A...B............................................................
+
+000014C            05  VL-VALOR               PIC 9(09)V99.
+000015C            05  VL-IRD                 PIC X(02).
+000016C            05  VL-ESTABELECIMENTO     PIC X(12).
+000017C            05  VL-INTERCAMBIO         PIC 9(07)V99.
+000018C            05  VL-TARIFA              PIC 9(07)V99.
+000019C            05  FILLER                 PIC X(19).
+000040         FD  REJEITADAS
+000041             RECORDING MODE IS F.
+000042             COPY CTBREJ.
+000001C       *================================================================*
+000002C       * CTBREJ   - REJEITADAS NA VALIDACAO (LAYOUT FIXO DO DESAFIO)    *
+000003C       * LRECL 100, RECFM FB. GRAVADO PELO CTBVALID (STEP020).          *
+000004C       *================================================================*
+000005C        01  REG-REJEITADA.
+000006C       *    O DETALHE COMO CHEGOU NO LOTE (CTBLOTE)
+000007C            05  RJ-DETALHE             PIC X(80).
+000008C            05  RJ-MOTIVO              PIC X(02).
+000009C       *    VALOR QUE ENTRA NA CONFERENCIA: ZERO QUANDO NAO E NUMERICO
+000010C            05  RJ-VALOR-CONTROLE      PIC 9(09)V99.
+000011C            05  FILLER                 PIC X(07).
+000043         FD  LOTE
+000044             RECORDING MODE IS F.
+000045             COPY CTBLOTE.
+000001C       *================================================================*
+000002C       * CTBLOTE  - LOTE DE COMPENSACAO RECEBIDO PELA PROCESSADORA DO   *
+000003C       *            EMISSOR: HEADER (0), DETALHES (1) E TRAILER (9)     *
+000004C       * LRECL 80, RECFM FB. OS DETALHES CHEGAM FORA DE ORDEM DE RRN.   *
+000005C       *================================================================*
+000006C        01  REG-LOTE.
+000007C            05  LT-TIPO-REGISTRO       PIC X(01).
+000008C                88  LT-HEADER                    VALUE '0'.
+000009C                88  LT-DETALHE                   VALUE '1'.
+000010C                88  LT-TRAILER                   VALUE '9'.
+000011C            05  LT-CORPO               PIC X(79).
+000012C       *--- DETALHE: UMA APRESENTACAO (POSICOES 1 A 80) ----------------*
+000013C            05  LT-DETALHE-R REDEFINES LT-CORPO.
+000014C       *        A = ALFA, B = BETA, G = GAMA                    (POS 2)
+000015C                10  LT-BANDEIRA        PIC X(01).
+000016C       *        REFERENCIA UNICA DA APRESENTACAO (DE 37)     (POS 3-14)
+000017C                10  LT-RRN             PIC X(12).
+000018C                10  LT-NUM-CARTAO      PIC X(16).
+000019C       *        V = VENDA, E = ESTORNO                         (POS 31)
+000020C                10  LT-TIPO-TRANSACAO  PIC X(01).
+000021C                    88  LT-VENDA                 VALUE 'V'.
+000022C                    88  LT-ESTORNO               VALUE 'E'.
+000023C       *        DE 38: BRANCOS QUANDO NAO HOUVE AUTORIZACAO (POS 32-37)
+000024C                10  LT-COD-AUTORIZACAO PIC X(06).
+000025C       *        AAAAMMDD                                     (POS 38-45)
+000026C                10  LT-DATA-COMPRA     PIC 9(08).
+000027C                10  LT-DATA-COMPRA-R REDEFINES LT-DATA-COMPRA.
+000028C                    15  LT-ANO-COMPRA  PIC 9(04).
+000029C                    15  LT-MES-COMPRA  PIC 9(02).
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0003
+
+LINE    PG/LN  A...B............................................................
+
+000030C                    15  LT-DIA-COMPRA  PIC 9(02).
+000031C       *        SEMPRE POSITIVO; O SENTIDO VEM DO TIPO      (POS 46-56)
+000032C                10  LT-VALOR           PIC 9(09)V99.
+000033C       *        INDICADOR DA TAXA DE INTERCAMBIO (IRD)      (POS 57-58)
+000034C                10  LT-IRD             PIC X(02).
+000035C                10  LT-MCC             PIC X(04).
+000036C                10  LT-ESTABELECIMENTO PIC X(12).
+000037C                10  FILLER             PIC X(06).
+000038C       *--- HEADER -----------------------------------------------------*
+000039C            05  LT-HEADER-R REDEFINES LT-CORPO.
+000040C                10  LT-H-DATA-PROC     PIC 9(08).
+000041C                10  LT-H-ID-LOTE       PIC X(08).
+000042C                10  FILLER             PIC X(63).
+000043C       *--- TRAILER: TOTAIS DE CONTROLE DOS DETALHES -------------------*
+000044C            05  LT-TRAILER-R REDEFINES LT-CORPO.
+000045C                10  LT-T-QTD           PIC 9(07).
+000046C                10  LT-T-VALOR         PIC 9(13)V99.
+000047C                10  FILLER             PIC X(57).
+000046         FD  RELATORIO
+000047             RECORDING MODE IS F.
+000048         01  REG-RELATORIO              PIC X(132).
+000049
+000050         WORKING-STORAGE SECTION.
+000051         01  WS-FS-VALORADA             PIC X(02).
+000052             88  WS-FS-VAL-OK                     VALUE '00'.
+000053             88  WS-FS-VAL-FIM                    VALUE '10'.
+000054         01  WS-FS-REJEITA              PIC X(02).
+000055             88  WS-FS-REJ-OK                     VALUE '00'.
+000056             88  WS-FS-REJ-FIM                    VALUE '10'.
+000057         01  WS-FS-LOTE                 PIC X(02).
+000058             88  WS-FS-LOTE-OK                    VALUE '00'.
+000059             88  WS-FS-LOTE-FIM                   VALUE '10'.
+000060         01  WS-FS-RELATO               PIC X(02).
+000061             88  WS-FS-REL-OK                     VALUE '00'.
+000062
+000063         01  WS-FIM-VALORADA            PIC X(01) VALUE 'N'.
+000064             88  WS-ACABOU-VALORADA               VALUE 'S'.
+000065         01  WS-FIM-REJEITA             PIC X(01) VALUE 'N'.
+000066             88  WS-ACABOU-REJEITA                VALUE 'S'.
+000067         01  WS-FIM-LOTE                PIC X(01) VALUE 'N'.
+000068             88  WS-ACABOU-LOTE                   VALUE 'S'.
+000069
+000070         01  WS-RC                      PIC 9(02)     VALUE ZERO.
+000071         01  WS-ID-LOTE                 PIC X(08)     VALUE SPACES.
+000072         01  WS-DATA-PROC               PIC 9(08)     VALUE ZERO.
+000073         01  WS-DATA-PROC-R REDEFINES WS-DATA-PROC.
+000074             05  WS-DP-ANO              PIC 9(04).
+000075             05  WS-DP-MES              PIC 9(02).
+000076             05  WS-DP-DIA              PIC 9(02).
+000077         01  WS-BANDEIRA-ATUAL          PIC X(01)     VALUE SPACES.
+000078         01  WS-NOME-BANDEIRA           PIC X(10)     VALUE SPACES.
+000079
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0004
+
+LINE    PG/LN  A...B............................................................
+
+000080        *--- MASCARAMENTO DO CARTAO (6 PRIMEIROS E 4 ULTIMOS) -----------*
+000081         01  WS-CARTAO-ABERTO           PIC X(16)     VALUE SPACES.
+000082         01  WS-CARTAO-MASC             PIC X(16)     VALUE SPACES.
+000083
+000084        *--- TOTAIS DA BANDEIRA EM ANDAMENTO ----------------------------*
+000085         01  WS-BAND-QTD-VENDAS         PIC 9(07)      VALUE ZERO.
+000086         01  WS-BAND-VAL-VENDAS         PIC 9(13)V99   VALUE ZERO.
+000087         01  WS-BAND-QTD-ESTORNOS       PIC 9(07)      VALUE ZERO.
+000088         01  WS-BAND-VAL-ESTORNOS       PIC 9(13)V99   VALUE ZERO.
+000089         01  WS-BAND-INTERCAMBIO        PIC S9(13)V99  VALUE ZERO.
+000090         01  WS-BAND-TARIFA             PIC 9(13)V99   VALUE ZERO.
+000091         01  WS-BAND-POSICAO            PIC S9(13)V99  VALUE ZERO.
+000092
+000093        *--- TOTAL DO DIA -----------------------------------------------*
+000094         01  WS-TOT-POSICAO             PIC S9(13)V99  VALUE ZERO.
+000095         01  WS-SITUACAO                PIC X(10)      VALUE SPACES.
+000096
+000097        *--- FECHAMENTO DO LOTE -----------------------------------------*
+000098         01  WS-T-QTD                   PIC 9(07)      VALUE ZERO.
+000099         01  WS-T-VALOR                 PIC 9(13)V99   VALUE ZERO.
+000100         01  WS-ACE-QTD                 PIC 9(07)      VALUE ZERO.
+000101         01  WS-ACE-VALOR               PIC 9(13)V99   VALUE ZERO.
+000102         01  WS-REJ-QTD                 PIC 9(07)      VALUE ZERO.
+000103         01  WS-REJ-VALOR               PIC 9(13)V99   VALUE ZERO.
+000104         01  WS-SOMA-QTD                PIC 9(07)      VALUE ZERO.
+000105         01  WS-SOMA-VALOR              PIC 9(13)V99   VALUE ZERO.
+000106
+000107        *--- LINHAS DO RELATORIO ----------------------------------------*
+000108         01  WS-LINHA                   PIC X(132)     VALUE SPACES.
+000109         01  WS-TRACOS                  PIC X(132)     VALUE ALL '-'.
+000110
+000111         01  WS-CAB1.
+000112             05  FILLER PIC X(48) VALUE
+000113                 'CTBLIQUI - RELATORIO DE LIQUIDACAO POR BANDEIRA'.
+000114             05  FILLER PIC X(06) VALUE 'LOTE: '.
+000115             05  WS-C1-LOTE             PIC X(08).
+000116             05  FILLER PIC X(26) VALUE
+000117                 '   DATA DE PROCESSAMENTO: '.
+000118             05  WS-C1-DIA              PIC 9(02).
+000119             05  FILLER PIC X(01) VALUE '/'.
+000120             05  WS-C1-MES              PIC 9(02).
+000121             05  FILLER PIC X(01) VALUE '/'.
+000122             05  WS-C1-ANO              PIC 9(04).
+000123             05  FILLER PIC X(34) VALUE SPACES.
+000124
+000125         01  WS-CAB-BANDEIRA.
+000126             05  FILLER PIC X(09) VALUE 'BANDEIRA '.
+000127             05  WS-CB-NOME             PIC X(10).
+000128             05  FILLER PIC X(113) VALUE SPACES.
+000129
+000130         01  WS-CAB-COLUNAS.
+000131             05  FILLER PIC X(18) VALUE 'CARTAO'.
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0005
+
+LINE    PG/LN  A...B............................................................
+
+000132             05  FILLER PIC X(14) VALUE 'RRN'.
+000133             05  FILLER PIC X(10) VALUE 'TIPO'.
+000134             05  FILLER PIC X(06) VALUE 'IRD'.
+000135             05  FILLER PIC X(16) VALUE '           VALOR'.
+000136             05  FILLER PIC X(16) VALUE '     INTERCAMBIO'.
+000137             05  FILLER PIC X(16) VALUE '          TARIFA'.
+000138             05  FILLER PIC X(36) VALUE SPACES.
+000139
+000140         01  WS-DETALHE.
+000141             05  WS-D-CARTAO            PIC X(16).
+000142             05  FILLER                 PIC X(02) VALUE SPACES.
+000143             05  WS-D-RRN               PIC X(12).
+000144             05  FILLER                 PIC X(02) VALUE SPACES.
+000145             05  WS-D-TIPO              PIC X(07).
+000146             05  FILLER                 PIC X(03) VALUE SPACES.
+000147             05  WS-D-IRD               PIC X(02).
+000148             05  FILLER                 PIC X(06) VALUE SPACES.
+000149             05  WS-D-VALOR             PIC ZZZ,ZZZ,ZZ9.99.
+000150             05  FILLER                 PIC X(02) VALUE SPACES.
+000151             05  WS-D-INTERCAMBIO       PIC ZZZ,ZZZ,ZZ9.99.
+000152             05  FILLER                 PIC X(02) VALUE SPACES.
+000153             05  WS-D-TARIFA            PIC ZZZ,ZZZ,ZZ9.99.
+000154             05  FILLER                 PIC X(36) VALUE SPACES.
+000155
+000156         01  WS-SUB-QTD-VALOR.
+000157             05  FILLER                 PIC X(04) VALUE SPACES.
+000158             05  WS-SQ-ROTULO           PIC X(40).
+000159             05  WS-SQ-QTD              PIC ZZZ,ZZ9.
+000160             05  FILLER                 PIC X(02) VALUE SPACES.
+000161             05  WS-SQ-VALOR            PIC ---,---,---,--9.99.
+000162             05  FILLER                 PIC X(01) VALUE SPACES.
+000163             05  WS-SQ-SITUACAO         PIC X(10).
+000164             05  FILLER                 PIC X(50) VALUE SPACES.
+000165
+000166         01  WS-TOT-LINHA.
+000167             05  FILLER PIC X(44) VALUE
+000168                 'POSICAO TOTAL DO DIA (SOMA DAS BANDEIRAS)'.
+000169             05  FILLER                 PIC X(09) VALUE SPACES.
+000170             05  WS-TL-POSICAO          PIC ZZZ,ZZZ,ZZZ,ZZ9.99.
+000171             05  FILLER                 PIC X(01) VALUE SPACES.
+000172             05  WS-TL-SITUACAO         PIC X(10).
+000173             05  FILLER                 PIC X(50) VALUE SPACES.
+000174
+000175         01  WS-FEC-CAB.
+000176             05  FILLER PIC X(40) VALUE 'FECHAMENTO DO LOTE'.
+000177             05  FILLER PIC X(07) VALUE '    QTD'.
+000178             05  FILLER PIC X(20) VALUE '               VALOR'.
+000179             05  FILLER PIC X(65) VALUE SPACES.
+000180
+000181         01  WS-FEC-LINHA.
+000182             05  WS-FL-ROTULO           PIC X(40).
+000183             05  WS-FL-QTD              PIC ZZZ,ZZ9.
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0006
+
+LINE    PG/LN  A...B............................................................
+
+000184             05  FILLER                 PIC X(02) VALUE SPACES.
+000185             05  WS-FL-VALOR            PIC ZZZ,ZZZ,ZZZ,ZZ9.99.
+000186             05  FILLER                 PIC X(65) VALUE SPACES.
+000187
+000188         PROCEDURE DIVISION.
+000189         0000-PRINCIPAL.
+000190             PERFORM 1000-INICIAR THRU 1000-INICIAR-FIM
+000191             PERFORM 2000-PROCESSAR THRU 2000-PROCESSAR-FIM
+000192                UNTIL WS-ACABOU-VALORADA
+000193             PERFORM 3000-FINALIZAR THRU 3000-FINALIZAR-FIM
+000194             STOP RUN.
+000195         0000-PRINCIPAL-FIM.
+000196             EXIT.
+000197
+000198         1000-INICIAR.
+000199             OPEN INPUT VALORADA
+000200             IF NOT WS-FS-VAL-OK
+000201                DISPLAY 'CTBLIQUI - ERRO NO OPEN DE VALORADA. FS='
+000202                        WS-FS-VALORADA
+000203                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000204             END-IF
+000205             OPEN INPUT REJEITADAS
+000206             IF NOT WS-FS-REJ-OK
+000207                DISPLAY 'CTBLIQUI - ERRO NO OPEN DE REJEITA. FS='
+000208                        WS-FS-REJEITA
+000209                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000210             END-IF
+000211             OPEN INPUT LOTE
+000212             IF NOT WS-FS-LOTE-OK
+000213                DISPLAY 'CTBLIQUI - ERRO NO OPEN DO LOTE. FS='
+000214                        WS-FS-LOTE
+000215                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000216             END-IF
+000217             OPEN OUTPUT RELATORIO
+000218             IF NOT WS-FS-REL-OK
+000219                DISPLAY 'CTBLIQUI - ERRO NO OPEN DE RELATO. FS='
+000220                        WS-FS-RELATO
+000221                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000222             END-IF
+000223             PERFORM 1100-LER-CONTROLE THRU 1100-LER-CONTROLE-FIM
+000224                UNTIL WS-ACABOU-LOTE
+000225             CLOSE LOTE
+000226             PERFORM 1200-SOMAR-REJEITADA THRU 1200-SOMAR-REJEITADA-FIM
+000227                UNTIL WS-ACABOU-REJEITA
+000228             CLOSE REJEITADAS
+000229             MOVE WS-ID-LOTE             TO WS-C1-LOTE
+000230             MOVE WS-DP-DIA              TO WS-C1-DIA
+000231             MOVE WS-DP-MES              TO WS-C1-MES
+000232             MOVE WS-DP-ANO              TO WS-C1-ANO
+000233             MOVE WS-CAB1                TO WS-LINHA
+000234             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000235             MOVE WS-TRACOS              TO WS-LINHA
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0007
+
+LINE    PG/LN  A...B............................................................
+
+000236             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000237             PERFORM 8000-LER-VALORADA THRU 8000-LER-VALORADA-FIM.
+000238         1000-INICIAR-FIM.
+000239             EXIT.
+000240
+000241         1100-LER-CONTROLE.
+000242             READ LOTE
+000243             EVALUATE TRUE
+000244                WHEN WS-FS-LOTE-FIM
+000245                   SET WS-ACABOU-LOTE    TO TRUE
+000246                WHEN NOT WS-FS-LOTE-OK
+000247                   DISPLAY 'CTBLIQUI - ERRO NO READ DO LOTE. FS='
+000248                           WS-FS-LOTE
+000249                   PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000250                WHEN LT-HEADER
+000251                   MOVE LT-H-ID-LOTE     TO WS-ID-LOTE
+000252                   MOVE LT-H-DATA-PROC   TO WS-DATA-PROC
+000253                WHEN LT-TRAILER
+000254                   MOVE LT-T-QTD         TO WS-T-QTD
+000255                   MOVE LT-T-VALOR       TO WS-T-VALOR
+000256             END-EVALUATE.
+000257         1100-LER-CONTROLE-FIM.
+000258             EXIT.
+000259
+000260         1200-SOMAR-REJEITADA.
+000261             READ REJEITADAS
+000262             EVALUATE TRUE
+000263                WHEN WS-FS-REJ-OK
+000264                   ADD 1                 TO WS-REJ-QTD
+000265                   ADD RJ-VALOR-CONTROLE TO WS-REJ-VALOR
+000266                WHEN WS-FS-REJ-FIM
+000267                   SET WS-ACABOU-REJEITA TO TRUE
+000268                WHEN OTHER
+000269                   DISPLAY 'CTBLIQUI - ERRO NO READ DE REJEITA. FS='
+000270                           WS-FS-REJEITA
+000271                   PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000272             END-EVALUATE.
+000273         1200-SOMAR-REJEITADA-FIM.
+000274             EXIT.
+000275
+000276         2000-PROCESSAR.
+000277        *    (4.8) QUEBRA POR BANDEIRA. WS-BANDEIRA-ATUAL EM BRANCO
+000278        *    INDICA QUE AINDA NAO HA BANDEIRA ABERTA PARA FECHAR.
+000279             IF VL-BANDEIRA NOT = WS-BANDEIRA-ATUAL
+000280                IF WS-BANDEIRA-ATUAL NOT = SPACES
+000281                   PERFORM 2300-FECHAR-BANDEIRA
+000282                      THRU 2300-FECHAR-BANDEIRA-FIM
+000283                END-IF
+000284                PERFORM 2100-ABRIR-BANDEIRA THRU 2100-ABRIR-BANDEIRA-FIM
+000285             END-IF
+000286             PERFORM 2200-DETALHE THRU 2200-DETALHE-FIM
+000287             PERFORM 8000-LER-VALORADA THRU 8000-LER-VALORADA-FIM.
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0008
+
+LINE    PG/LN  A...B............................................................
+
+000288         2000-PROCESSAR-FIM.
+000289             EXIT.
+000290
+000291         2100-ABRIR-BANDEIRA.
+000292             MOVE VL-BANDEIRA            TO WS-BANDEIRA-ATUAL
+000293             EVALUATE VL-BANDEIRA
+000294                WHEN 'A'  MOVE 'ALFA'    TO WS-NOME-BANDEIRA
+000295                WHEN 'B'  MOVE 'BETA'    TO WS-NOME-BANDEIRA
+000296                WHEN 'G'  MOVE 'GAMA'    TO WS-NOME-BANDEIRA
+000297                WHEN OTHER
+000298                   MOVE VL-BANDEIRA      TO WS-NOME-BANDEIRA
+000299             END-EVALUATE
+000300             MOVE ZERO TO WS-BAND-QTD-VENDAS   WS-BAND-VAL-VENDAS
+000301                          WS-BAND-QTD-ESTORNOS WS-BAND-VAL-ESTORNOS
+000302                          WS-BAND-INTERCAMBIO  WS-BAND-TARIFA
+000303                          WS-BAND-POSICAO
+000304             MOVE SPACES                 TO WS-LINHA
+000305             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000306             MOVE WS-NOME-BANDEIRA       TO WS-CB-NOME
+000307             MOVE WS-CAB-BANDEIRA        TO WS-LINHA
+000308             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000309             MOVE WS-CAB-COLUNAS         TO WS-LINHA
+000310             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM.
+000311         2100-ABRIR-BANDEIRA-FIM.
+000312             EXIT.
+000313
+000314         2200-DETALHE.
+000315             MOVE VL-NUM-CARTAO          TO WS-CARTAO-ABERTO
+000316             PERFORM 9800-MASCARAR-CARTAO THRU 9800-MASCARAR-CARTAO-FIM
+000317             MOVE WS-CARTAO-MASC         TO WS-D-CARTAO
+000318             MOVE VL-RRN                 TO WS-D-RRN
+000319             MOVE VL-IRD                 TO WS-D-IRD
+000320             MOVE VL-VALOR               TO WS-D-VALOR
+000321             MOVE VL-INTERCAMBIO         TO WS-D-INTERCAMBIO
+000322             MOVE VL-TARIFA              TO WS-D-TARIFA
+000323        *    (4.5) O ESTORNO DEVOLVE O INTERCAMBIO (SUBTRAI), MAS A
+000324        *    TARIFA E CUSTO NOS DOIS CASOS (SEMPRE SOMA).
+000325             IF VL-VENDA
+000326                MOVE 'VENDA'             TO WS-D-TIPO
+000327                ADD 1                    TO WS-BAND-QTD-VENDAS
+000328                ADD VL-VALOR             TO WS-BAND-VAL-VENDAS
+000329                ADD VL-INTERCAMBIO       TO WS-BAND-INTERCAMBIO
+000330             ELSE
+000331                MOVE 'ESTORNO'           TO WS-D-TIPO
+000332                ADD 1                    TO WS-BAND-QTD-ESTORNOS
+000333                ADD VL-VALOR             TO WS-BAND-VAL-ESTORNOS
+000334                SUBTRACT VL-INTERCAMBIO  FROM WS-BAND-INTERCAMBIO
+000335             END-IF
+000336             ADD VL-TARIFA               TO WS-BAND-TARIFA
+000337             ADD 1                       TO WS-ACE-QTD
+000338             ADD VL-VALOR                TO WS-ACE-VALOR
+000339             MOVE WS-DETALHE             TO WS-LINHA
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0009
+
+LINE    PG/LN  A...B............................................................
+
+000340             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM.
+000341         2200-DETALHE-FIM.
+000342             EXIT.
+000343
+000344         2300-FECHAR-BANDEIRA.
+000345        *    (4.5) POSICAO = VENDAS - ESTORNOS - INTERCAMBIO + TARIFAS
+000346             COMPUTE WS-BAND-POSICAO = WS-BAND-VAL-VENDAS
+000347                                     - WS-BAND-VAL-ESTORNOS
+000348                                     - WS-BAND-INTERCAMBIO
+000349                                     + WS-BAND-TARIFA
+000350             MOVE SPACES                 TO WS-SUB-QTD-VALOR
+000351             MOVE 'VENDAS'               TO WS-SQ-ROTULO
+000352             MOVE WS-BAND-QTD-VENDAS     TO WS-SQ-QTD
+000353             MOVE WS-BAND-VAL-VENDAS     TO WS-SQ-VALOR
+000354             PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
+000355             MOVE 'ESTORNOS'             TO WS-SQ-ROTULO
+000356             MOVE WS-BAND-QTD-ESTORNOS   TO WS-SQ-QTD
+000357             MOVE WS-BAND-VAL-ESTORNOS   TO WS-SQ-VALOR
+000358             PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
+000359             MOVE 'INTERCAMBIO (VENDAS - ESTORNOS)' TO WS-SQ-ROTULO
+000360             MOVE ZERO                   TO WS-SQ-QTD
+000361             MOVE WS-BAND-INTERCAMBIO    TO WS-SQ-VALOR
+000362             PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
+000363             MOVE 'TARIFA DE BANDEIRA'   TO WS-SQ-ROTULO
+000364             MOVE WS-BAND-TARIFA         TO WS-SQ-VALOR
+000365             PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
+000366             MOVE 'POSICAO LIQUIDA COM A BANDEIRA' TO WS-SQ-ROTULO
+000367        *    POSICAO SEM SINAL: O SENTIDO APARECE NA SITUACAO.
+000368             IF WS-BAND-POSICAO < ZERO
+000369                COMPUTE WS-SQ-VALOR = WS-BAND-POSICAO * -1
+000370             ELSE
+000371                MOVE WS-BAND-POSICAO     TO WS-SQ-VALOR
+000372             END-IF
+000373             PERFORM 2400-SITUACAO THRU 2400-SITUACAO-FIM
+000374             MOVE WS-SITUACAO            TO WS-SQ-SITUACAO
+000375             PERFORM 8600-IMPRIMIR-SUB THRU 8600-IMPRIMIR-SUB-FIM
+000376             ADD WS-BAND-POSICAO         TO WS-TOT-POSICAO.
+000377         2300-FECHAR-BANDEIRA-FIM.
+000378             EXIT.
+000379
+000380        *--- DEVOLVE EM WS-SITUACAO A SITUACAO DE WS-BAND-POSICAO -------*
+000381         2400-SITUACAO.
+000382        *    (4.5) A SITUACAO VEM DO SINAL DE WS-BAND-POSICAO.
+000383             EVALUATE TRUE
+000384                WHEN WS-BAND-POSICAO > ZERO
+000385                   MOVE 'A PAGAR'        TO WS-SITUACAO
+000386                WHEN WS-BAND-POSICAO < ZERO
+000387                   MOVE 'A RECEBER'      TO WS-SITUACAO
+000388                WHEN OTHER
+000389                   MOVE 'ZERADA'         TO WS-SITUACAO
+000390             END-EVALUATE.
+000391         2400-SITUACAO-FIM.
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0010
+
+LINE    PG/LN  A...B............................................................
+
+000392             EXIT.
+000393
+000394         3000-FINALIZAR.
+000395             IF WS-BANDEIRA-ATUAL NOT = SPACES
+000396                PERFORM 2300-FECHAR-BANDEIRA
+000397                   THRU 2300-FECHAR-BANDEIRA-FIM
+000398             END-IF
+000399             PERFORM 3100-TOTAL-DIA THRU 3100-TOTAL-DIA-FIM
+000400             PERFORM 3200-FECHAMENTO THRU 3200-FECHAMENTO-FIM
+000401             CLOSE VALORADA RELATORIO
+000402             DISPLAY 'CTBLIQUI - RC=' WS-RC
+000403             MOVE WS-RC                  TO RETURN-CODE.
+000404         3000-FINALIZAR-FIM.
+000405             EXIT.
+000406
+000407         3100-TOTAL-DIA.
+000408             MOVE SPACES                 TO WS-LINHA
+000409             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000410             MOVE WS-TRACOS              TO WS-LINHA
+000411             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000412             MOVE WS-TOT-POSICAO         TO WS-BAND-POSICAO
+000413             IF WS-BAND-POSICAO < ZERO
+000414                COMPUTE WS-TL-POSICAO = WS-BAND-POSICAO * -1
+000415             ELSE
+000416                MOVE WS-BAND-POSICAO     TO WS-TL-POSICAO
+000417             END-IF
+000418             PERFORM 2400-SITUACAO THRU 2400-SITUACAO-FIM
+000419             MOVE WS-SITUACAO            TO WS-TL-SITUACAO
+000420             MOVE WS-TOT-LINHA           TO WS-LINHA
+000421             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM.
+000422         3100-TOTAL-DIA-FIM.
+000423             EXIT.
+000424
+000425         3200-FECHAMENTO.
+000426             MOVE SPACES                 TO WS-LINHA
+000427             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000428             MOVE WS-TRACOS              TO WS-LINHA
+000429             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000430             MOVE WS-FEC-CAB             TO WS-LINHA
+000431             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000432             MOVE 'TOTAL DO LOTE (TRAILER)' TO WS-FL-ROTULO
+000433             MOVE WS-T-QTD               TO WS-FL-QTD
+000434             MOVE WS-T-VALOR             TO WS-FL-VALOR
+000435             PERFORM 8700-IMPRIMIR-FEC THRU 8700-IMPRIMIR-FEC-FIM
+000436             MOVE 'ACEITAS (VALORADAS NESTE RELATORIO)' TO WS-FL-ROTULO
+000437             MOVE WS-ACE-QTD             TO WS-FL-QTD
+000438             MOVE WS-ACE-VALOR           TO WS-FL-VALOR
+000439             PERFORM 8700-IMPRIMIR-FEC THRU 8700-IMPRIMIR-FEC-FIM
+000440             MOVE 'REJEITADAS NA VALIDACAO' TO WS-FL-ROTULO
+000441             MOVE WS-REJ-QTD             TO WS-FL-QTD
+000442             MOVE WS-REJ-VALOR           TO WS-FL-VALOR
+000443             PERFORM 8700-IMPRIMIR-FEC THRU 8700-IMPRIMIR-FEC-FIM
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0011
+
+LINE    PG/LN  A...B............................................................
+
+000444             COMPUTE WS-SOMA-QTD   = WS-ACE-QTD + WS-REJ-QTD
+000445             COMPUTE WS-SOMA-VALOR = WS-ACE-VALOR + WS-REJ-VALOR
+000446             MOVE 'ACEITAS + REJEITADAS' TO WS-FL-ROTULO
+000447             MOVE WS-SOMA-QTD            TO WS-FL-QTD
+000448             MOVE WS-SOMA-VALOR          TO WS-FL-VALOR
+000449             PERFORM 8700-IMPRIMIR-FEC THRU 8700-IMPRIMIR-FEC-FIM
+000450        *    (4.6) SO FECHA SE QUANTIDADE E VALOR FOREM IGUAIS AO TRAILER
+000451             IF WS-SOMA-QTD = WS-T-QTD
+000452                AND WS-SOMA-VALOR = WS-T-VALOR
+000453                MOVE 'SITUACAO: LOTE FECHADO' TO WS-LINHA
+000454             ELSE
+000455                MOVE 'SITUACAO: FECHAMENTO NAO CONFERE' TO WS-LINHA
+000456                MOVE 8                   TO WS-RC
+000457             END-IF
+000458             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000459             DISPLAY 'CTBLIQUI - ' WS-LINHA (1:60).
+000460         3200-FECHAMENTO-FIM.
+000461             EXIT.
+000462
+000463         8000-LER-VALORADA.
+000464             READ VALORADA
+000465             EVALUATE TRUE
+000466                WHEN WS-FS-VAL-OK
+000467                   CONTINUE
+000468                WHEN WS-FS-VAL-FIM
+000469                   SET WS-ACABOU-VALORADA TO TRUE
+000470                WHEN OTHER
+000471                   DISPLAY 'CTBLIQUI - ERRO NO READ DE VALORADA. FS='
+000472                           WS-FS-VALORADA
+000473                   PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000474             END-EVALUATE.
+000475         8000-LER-VALORADA-FIM.
+000476             EXIT.
+000477
+000478         8500-IMPRIMIR.
+000479             WRITE REG-RELATORIO FROM WS-LINHA
+000480             IF NOT WS-FS-REL-OK
+000481                DISPLAY 'CTBLIQUI - ERRO NO WRITE DE RELATO. FS='
+000482                        WS-FS-RELATO
+000483                PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+000484             END-IF.
+000485         8500-IMPRIMIR-FIM.
+000486             EXIT.
+000487
+000488         8600-IMPRIMIR-SUB.
+000489             MOVE WS-SUB-QTD-VALOR       TO WS-LINHA
+000490             IF WS-SQ-ROTULO (1:6) NOT = 'VENDAS'
+000491                AND WS-SQ-ROTULO (1:8) NOT = 'ESTORNOS'
+000492                MOVE SPACES              TO WS-LINHA (45:7)
+000493             END-IF
+000494             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
+000495             MOVE SPACES                 TO WS-SQ-SITUACAO.
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0012
+
+LINE    PG/LN  A...B............................................................
+
+000496         8600-IMPRIMIR-SUB-FIM.
+000497             EXIT.
+000498
+000499         8700-IMPRIMIR-FEC.
+000500             MOVE WS-FEC-LINHA           TO WS-LINHA
+000501             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM.
+000502         8700-IMPRIMIR-FEC-FIM.
+000503             EXIT.
+000504
+000505         9800-MASCARAR-CARTAO.
+000506        *    (4.7) PCI DSS: 6 PRIMEIROS + 6 ASTERISCOS + 4 ULTIMOS.
+000507             MOVE ALL '*'                TO WS-CARTAO-MASC
+000508             MOVE WS-CARTAO-ABERTO (1:6)  TO WS-CARTAO-MASC (1:6)
+000509             MOVE WS-CARTAO-ABERTO (13:4) TO WS-CARTAO-MASC (13:4).
+000510         9800-MASCARAR-CARTAO-FIM.
+000511             EXIT.
+000512
+000513         9900-ERRO.
+000514             DISPLAY 'CTBLIQUI - PROCESSAMENTO INTERROMPIDO. RC=16'
+000515             MOVE 16                     TO RETURN-CODE
+000516             STOP RUN.
+000517         9900-ERRO-FIM.
+000518             EXIT.
+000519
+
+
+0 warnings in compilation group
+0 errors in compilation group

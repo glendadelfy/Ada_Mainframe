@@ -1,4 +1,4 @@
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0001
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0001
 
 LINE    PG/LN  A...B............................................................
 
@@ -54,7 +54,7 @@ LINE    PG/LN  A...B............................................................
 000017C                10  LT-RRN             PIC X(12).
 000018C                10  LT-NUM-CARTAO      PIC X(16).
 000019C       *        V = VENDA, E = ESTORNO                         (POS 31)
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0002
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0002
 
 LINE    PG/LN  A...B............................................................
 
@@ -110,7 +110,7 @@ LINE    PG/LN  A...B............................................................
 000044             88  WS-FS-LOTE-FIM                   VALUE '10'.
 000045         01  WS-FS-ACEITAS              PIC X(02).
 000046             88  WS-FS-ACEITAS-OK                 VALUE '00'.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0003
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0003
 
 LINE    PG/LN  A...B............................................................
 
@@ -166,7 +166,7 @@ LINE    PG/LN  A...B............................................................
 000096             PERFORM 1000-INICIAR THRU 1000-INICIAR-FIM
 000097             PERFORM 2000-PROCESSAR THRU 2000-PROCESSAR-FIM
 000098                UNTIL WS-ACABOU-LOTE OR WS-RC = 8
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0004
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0004
 
 LINE    PG/LN  A...B............................................................
 
@@ -222,7 +222,7 @@ LINE    PG/LN  A...B............................................................
 000148             EVALUATE TRUE
 000149                WHEN WS-ACHOU-TRAILER
 000150                   MOVE 'REGISTRO DEPOIS DO TRAILER' TO WS-MSG-RECUSA
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0005
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0005
 
 LINE    PG/LN  A...B............................................................
 
@@ -278,7 +278,7 @@ LINE    PG/LN  A...B............................................................
 000200                   MOVE '03' TO WS-MOTIVO
 000201
 000202                WHEN LT-DATA-COMPRA IS NOT NUMERIC
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0006
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0006
 
 LINE    PG/LN  A...B............................................................
 
@@ -334,7 +334,7 @@ LINE    PG/LN  A...B............................................................
 000252             MOVE SPACES                TO REG-REJEITADA
 000253             MOVE REG-LOTE              TO RJ-DETALHE
 000254             MOVE WS-MOTIVO             TO RJ-MOTIVO
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0007
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0007
 
 LINE    PG/LN  A...B............................................................
 
@@ -390,7 +390,7 @@ LINE    PG/LN  A...B............................................................
 000304             EVALUATE TRUE
 000305                WHEN WS-FS-LOTE-OK
 000306                   CONTINUE
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0008
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0008
 
 LINE    PG/LN  A...B............................................................
 
@@ -446,7 +446,7 @@ LINE    PG/LN  A...B............................................................
 000356         9900-ERRO-ARQUIVO.
 000357             DISPLAY 'CTBVALID - PROCESSAMENTO INTERROMPIDO. RC=16'
 000358             MOVE 16                     TO RETURN-CODE
-GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Wed Dec 16 2026 20:48:07  Page 0009
+GnuCOBOL 3.3-dev.0      sistema\work\CTBVALI Thu Dec 17 2026 22:00:47  Page 0009
 
 LINE    PG/LN  A...B............................................................
 

@@ -1,4 +1,4 @@
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0001
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0001
 
 LINE    PG/LN  A...B............................................................
 
@@ -54,7 +54,7 @@ LINE    PG/LN  A...B............................................................
 000011C                88  VL-VENDA                     VALUE 'V'.
 000012C                88  VL-ESTORNO                   VALUE 'E'.
 000013C            05  VL-DATA-COMPRA         PIC 9(08).
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0002
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0002
 
 LINE    PG/LN  A...B............................................................
 
@@ -110,7 +110,7 @@ LINE    PG/LN  A...B............................................................
 000027C                10  LT-DATA-COMPRA-R REDEFINES LT-DATA-COMPRA.
 000028C                    15  LT-ANO-COMPRA  PIC 9(04).
 000029C                    15  LT-MES-COMPRA  PIC 9(02).
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0003
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0003
 
 LINE    PG/LN  A...B............................................................
 
@@ -166,7 +166,7 @@ LINE    PG/LN  A...B............................................................
 000077         01  WS-BANDEIRA-ATUAL          PIC X(01)     VALUE SPACES.
 000078         01  WS-NOME-BANDEIRA           PIC X(10)     VALUE SPACES.
 000079
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0004
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0004
 
 LINE    PG/LN  A...B............................................................
 
@@ -222,7 +222,7 @@ LINE    PG/LN  A...B............................................................
 000129
 000130         01  WS-CAB-COLUNAS.
 000131             05  FILLER PIC X(18) VALUE 'CARTAO'.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0005
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0005
 
 LINE    PG/LN  A...B............................................................
 
@@ -278,7 +278,7 @@ LINE    PG/LN  A...B............................................................
 000181         01  WS-FEC-LINHA.
 000182             05  WS-FL-ROTULO           PIC X(40).
 000183             05  WS-FL-QTD              PIC ZZZ,ZZ9.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0006
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0006
 
 LINE    PG/LN  A...B............................................................
 
@@ -334,7 +334,7 @@ LINE    PG/LN  A...B............................................................
 000233             MOVE WS-CAB1                TO WS-LINHA
 000234             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
 000235             MOVE WS-TRACOS              TO WS-LINHA
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0007
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0007
 
 LINE    PG/LN  A...B............................................................
 
@@ -390,7 +390,7 @@ LINE    PG/LN  A...B............................................................
 000285             END-IF
 000286             PERFORM 2200-DETALHE THRU 2200-DETALHE-FIM
 000287             PERFORM 8000-LER-VALORADA THRU 8000-LER-VALORADA-FIM.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0008
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0008
 
 LINE    PG/LN  A...B............................................................
 
@@ -446,7 +446,7 @@ LINE    PG/LN  A...B............................................................
 000337             ADD 1                       TO WS-ACE-QTD
 000338             ADD VL-VALOR                TO WS-ACE-VALOR
 000339             MOVE WS-DETALHE             TO WS-LINHA
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0009
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0009
 
 LINE    PG/LN  A...B............................................................
 
@@ -502,7 +502,7 @@ LINE    PG/LN  A...B............................................................
 000389                   MOVE 'ZERADA'         TO WS-SITUACAO
 000390             END-EVALUATE.
 000391         2400-SITUACAO-FIM.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0010
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0010
 
 LINE    PG/LN  A...B............................................................
 
@@ -558,7 +558,7 @@ LINE    PG/LN  A...B............................................................
 000441             MOVE WS-REJ-QTD             TO WS-FL-QTD
 000442             MOVE WS-REJ-VALOR           TO WS-FL-VALOR
 000443             PERFORM 8700-IMPRIMIR-FEC THRU 8700-IMPRIMIR-FEC-FIM
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0011
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0011
 
 LINE    PG/LN  A...B............................................................
 
@@ -614,7 +614,7 @@ LINE    PG/LN  A...B............................................................
 000493             END-IF
 000494             PERFORM 8500-IMPRIMIR THRU 8500-IMPRIMIR-FIM
 000495             MOVE SPACES                 TO WS-SQ-SITUACAO.
-GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Wed Dec 16 2026 20:40:19  Page 0012
+GnuCOBOL 3.3-dev.0      sistema\work\CTBLIQU Thu Dec 17 2026 22:00:59  Page 0012
 
 LINE    PG/LN  A...B............................................................
 

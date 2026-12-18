@@ -1,0 +1,338 @@
+        1       *================================================================*
+        2       * PROGRAMA : CTBVALOR (ESQUELETO DO KIT)                         *
+        3       * PARTE 3  : INTERCAMBIO E TARIFA (STEP040)                      *
+        4       * OBJETIVO : CARREGA A TABELA DE TAXAS EM MEMORIA, BUSCA A TAXA  *
+        5       *            DE CADA TRANSACAO COM SEARCH ALL PELA BANDEIRA E    *
+        6       *            PELO IRD E CALCULA O INTERCAMBIO E A TARIFA, COM    *
+        7       *            ARREDONDAMENTO NA SEGUNDA CASA, TRANSACAO A         *
+        8       *            TRANSACAO.                                          *
+        9       * ENTRADAS : DD ORDENADA - CTBLOTE, FB 80 (SAIDA DO SORT)        *
+       10       *            DD TAXAS    - CTBTAXA, FB 80, ORDENADA POR BANDEIRA *
+       11       *                          E IRD                                 *
+       12       * SAIDA    : DD VALORADA - CTBVAL, FB 100                        *
+       13       * RETORNO  : 0 = OK, 8 = TRANSACAO SEM TAXA CADASTRADA,          *
+       14       *            16 = ERRO DE ARQUIVO OU DE TABELA                   *
+       15       *================================================================*
+       16       * ESQUELETO: ARQUIVOS, FILE STATUS, LEITURA, GRAVACAO E SYSOUT   *
+       17       * JA ESTAO PRONTOS. O GRUPO COMPLETA OS TRECHOS "COMPLETAR".     *
+       18       *================================================================*
+       19        IDENTIFICATION DIVISION.
+       20        PROGRAM-ID. CTBVALOR.
+       21 
+       22        ENVIRONMENT DIVISION.
+       23        INPUT-OUTPUT SECTION.
+       24        FILE-CONTROL.
+       25            SELECT ORDENADA   ASSIGN TO ORDENADA
+       26                   FILE STATUS IS WS-FS-ORDENADA.
+       27            SELECT TAXAS      ASSIGN TO TAXAS
+       28                   FILE STATUS IS WS-FS-TAXAS.
+       29            SELECT VALORADA   ASSIGN TO VALORADA
+       30                   FILE STATUS IS WS-FS-VALORADA.
+       31 
+       32        DATA DIVISION.
+       33        FILE SECTION.
+       34        FD  ORDENADA
+       35            RECORDING MODE IS F.
+       36            COPY CTBLOTE.
+       37        FD  TAXAS
+       38            RECORDING MODE IS F.
+       39            COPY CTBTAXA.
+       40        FD  VALORADA
+       41            RECORDING MODE IS F.
+       42            COPY CTBVAL.
+       43 
+       44        WORKING-STORAGE SECTION.
+       45        01  WS-FS-ORDENADA             PIC X(02).
+       46            88  WS-FS-ORD-OK                     VALUE '00'.
+       47            88  WS-FS-ORD-FIM                    VALUE '10'.
+       48        01  WS-FS-TAXAS                PIC X(02).
+       49            88  WS-FS-TAX-OK                     VALUE '00'.
+       50            88  WS-FS-TAX-FIM                    VALUE '10'.
+       51        01  WS-FS-VALORADA             PIC X(02).
+       52            88  WS-FS-VAL-OK                     VALUE '00'.
+       53 
+       54        01  WS-FIM-ORDENADA            PIC X(01) VALUE 'N'.
+       55            88  WS-ACABOU-ORDENADA               VALUE 'S'.
+       56        01  WS-FIM-TAXAS               PIC X(01) VALUE 'N'.
+       57            88  WS-ACABOU-TAXAS                  VALUE 'S'.
+       58 
+       59       *--- TABELA DE TAXAS EM MEMORIA (SEARCH ALL PELA CHAVE) ---------*
+       60        01  WS-MAX-TAXAS               PIC 9(03) VALUE 50.
+       61        01  WS-QTD-TAXAS               PIC 9(03) VALUE ZERO.
+       62        01  WS-CHAVE-ANTERIOR          PIC X(03) VALUE LOW-VALUES.
+       63 
+       64        01 WS-CHAVE-BUSCA.
+       65            05 WS-BUSCA-BANDEIRA PIC X(01).
+       66            05 WS-BUSCA-IRD      PIC X(02).
+       67        01  WS-TABELA-TAXAS.
+       68            05 WS-TAXA OCCURS 0 TO 50 TIMES
+       69               DEPENDING ON WS-QTD-TAXAS
+       70               ASCENDING KEY IS WS-TB-CHAVE
+       71               INDEXED BY IDX-TAXA.
+       72 
+       73               10 WS-TB-CHAVE.
+       74                  15 WS-TB-BANDEIRA     PIC X(01).
+       75                  15 WS-TB-IRD          PIC X(02).
+       76 
+       77               10 WS-TB-INTERCAMBIO     PIC 9V9999.
+       78               10 WS-TB-TARIFA          PIC 9V9999.
+       79 
+       80 
+       81        01  WS-CHAVE-ATUAL.
+       82            05 WS-AT-BANDEIRA           PIC X(01).
+       83            05 WS-AT-IRD                PIC X(02).
+       84 
+       85        01  WS-CALC-INTERCAMBIO         PIC 9(13)V9(06).
+       86        01  WS-CALC-TARIFA              PIC 9(13)V9(06).
+       87 
+       88        01  WS-RC                      PIC 9(02)     VALUE ZERO.
+       89        01  WS-QTD-LIDAS               PIC 9(07)     VALUE ZERO.
+       90        01  WS-QTD-VALORADAS           PIC 9(07)     VALUE ZERO.
+       91        01  WS-QTD-SEM-TAXA            PIC 9(07)     VALUE ZERO.
+       92        01  WS-TOT-INTERCAMBIO         PIC 9(11)V99  VALUE ZERO.
+       93        01  WS-TOT-TARIFA              PIC 9(11)V99  VALUE ZERO.
+       94 
+       95        01  WS-QTD-ED                  PIC ZZZ,ZZ9.
+       96        01  WS-VALOR-ED                PIC ZZ,ZZZ,ZZZ,ZZ9.99.
+       97 
+       98        PROCEDURE DIVISION.
+       99        0000-PRINCIPAL.
+      100            PERFORM 1000-INICIAR THRU 1000-INICIAR-FIM
+      101            PERFORM 2000-PROCESSAR THRU 2000-PROCESSAR-FIM
+      102               UNTIL WS-ACABOU-ORDENADA
+      103            PERFORM 9000-FINALIZAR THRU 9000-FINALIZAR-FIM
+      104            STOP RUN.
+      105        0000-PRINCIPAL-FIM.
+      106            EXIT.
+      107 
+      108        1000-INICIAR.
+      109            OPEN INPUT TAXAS
+      110            IF NOT WS-FS-TAX-OK
+      111               DISPLAY 'CTBVALOR - ERRO NO OPEN DE TAXAS. FS='
+      112                       WS-FS-TAXAS
+      113               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      114            END-IF
+      115            OPEN INPUT ORDENADA
+      116            IF NOT WS-FS-ORD-OK
+      117               DISPLAY 'CTBVALOR - ERRO NO OPEN DE ORDENADA. FS='
+      118                       WS-FS-ORDENADA
+      119               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      120            END-IF
+      121            OPEN OUTPUT VALORADA
+      122            IF NOT WS-FS-VAL-OK
+      123               DISPLAY 'CTBVALOR - ERRO NO OPEN DE VALORADA. FS='
+      124                       WS-FS-VALORADA
+      125               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      126            END-IF
+      127            PERFORM 1100-CARREGAR-TAXAS THRU 1100-CARREGAR-TAXAS-FIM
+      128 
+      129            CLOSE TAXAS
+      130 
+      131            IF NOT WS-FS-TAX-OK
+      132               DISPLAY 'CTBVALOR - ERRO CLOSE TAXAS. FS='
+      133                       WS-FS-TAXAS
+      134               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      135            END-IF
+      136            PERFORM 8000-LER-ORDENADA THRU 8000-LER-ORDENADA-FIM.
+      137        1000-INICIAR-FIM.
+      138            EXIT.
+      139 
+      140        1100-CARREGAR-TAXAS.
+      141            PERFORM 8100-LER-TAXA THRU 8100-LER-TAXA-FIM
+      142            PERFORM 1110-GUARDAR-TAXA THRU 1110-GUARDAR-TAXA-FIM
+      143               UNTIL WS-ACABOU-TAXAS
+      144            MOVE WS-QTD-TAXAS           TO WS-QTD-ED
+      145            DISPLAY 'CTBVALOR - TAXAS CARREGADAS..: ' WS-QTD-ED
+      146 
+      147            IF WS-QTD-TAXAS = ZERO
+      148               DISPLAY 'CTBVALOR - TABELA DE TAXAS VAZIA'
+      149               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      150            END-IF.
+      151 
+      152        1100-CARREGAR-TAXAS-FIM.
+      153            EXIT.
+      154 
+      155        1110-GUARDAR-TAXA.
+      156            IF WS-QTD-TAXAS = WS-MAX-TAXAS
+      157               DISPLAY 'CTBVALOR - TABELA DE TAXAS COM MAIS DE '
+      158                       WS-MAX-TAXAS ' LINHAS'
+      159               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      160            END-IF
+      161            MOVE TX-BANDEIRA TO WS-AT-BANDEIRA
+      162            MOVE TX-IRD      TO WS-AT-IRD
+      163 
+      164       *    SEARCH ALL
+      165 
+      166            IF WS-CHAVE-ATUAL NOT > WS-CHAVE-ANTERIOR
+      167               DISPLAY
+      168                  'CTBVALOR - TABELA DE TAXAS FORA DE ORDEM. '
+      169                  'BANDEIRA=' TX-BANDEIRA
+      170                  ' IRD=' TX-IRD
+      171 
+      172               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      173            END-IF
+      174 
+      175            IF TX-TAXA-INTERCAMBIO IS NOT NUMERIC
+      176               OR TX-TARIFA-BANDEIRA IS NOT NUMERIC
+      177               DISPLAY 'CTBVALOR - TAXA INVALIDA'
+      178               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      179            END-IF
+      180 
+      181            ADD 1 TO WS-QTD-TAXAS
+      182 
+      183            MOVE TX-BANDEIRA
+      184              TO WS-TB-BANDEIRA (WS-QTD-TAXAS)
+      185 
+      186            MOVE TX-IRD
+      187              TO WS-TB-IRD (WS-QTD-TAXAS)
+      188 
+      189            MOVE TX-TAXA-INTERCAMBIO
+      190              TO WS-TB-INTERCAMBIO (WS-QTD-TAXAS)
+      191 
+      192            MOVE TX-TARIFA-BANDEIRA
+      193              TO WS-TB-TARIFA (WS-QTD-TAXAS)
+      194 
+      195            MOVE WS-CHAVE-ATUAL
+      196              TO WS-CHAVE-ANTERIOR
+      197 
+      198            PERFORM 8100-LER-TAXA THRU 8100-LER-TAXA-FIM.
+      199        1110-GUARDAR-TAXA-FIM.
+      200            EXIT.
+      201 
+      202        2000-PROCESSAR.
+      203            MOVE LT-BANDEIRA TO WS-BUSCA-BANDEIRA
+      204            MOVE LT-IRD      TO WS-BUSCA-IRD
+      205 
+      206            ADD 1                       TO WS-QTD-LIDAS
+      207            SEARCH ALL WS-TAXA
+      208 
+      209                AT END
+      210                   ADD 1 TO WS-QTD-SEM-TAXA
+      211 
+      212                   DISPLAY
+      213                      'CTBVALOR - TAXA NAO ENCONTRADA. '
+      214                      'RRN=' LT-RRN
+      215                      ' BANDEIRA=' LT-BANDEIRA
+      216                      ' IRD=' LT-IRD
+      217 
+      218                WHEN WS-TB-CHAVE (IDX-TAXA)
+      219                     = WS-CHAVE-BUSCA
+      220 
+      221                     PERFORM 2100-CALCULAR
+      222 
+      223            END-SEARCH
+      224 
+      225            PERFORM 8000-LER-ORDENADA THRU 8000-LER-ORDENADA-FIM.
+      226        2000-PROCESSAR-FIM.
+      227            EXIT.
+      228 
+      229        2100-CALCULAR.
+      230            MOVE SPACES                 TO REG-VALORADA
+      231            MOVE LT-BANDEIRA            TO VL-BANDEIRA
+      232            MOVE LT-RRN                 TO VL-RRN
+      233            MOVE LT-NUM-CARTAO          TO VL-NUM-CARTAO
+      234            MOVE LT-TIPO-TRANSACAO      TO VL-TIPO-TRANSACAO
+      235            MOVE LT-DATA-COMPRA         TO VL-DATA-COMPRA
+      236            MOVE LT-VALOR               TO VL-VALOR
+      237            MOVE LT-IRD                 TO VL-IRD
+      238            MOVE LT-ESTABELECIMENTO     TO VL-ESTABELECIMENTO
+      239 
+      240            COMPUTE WS-CALC-INTERCAMBIO =
+      241                    (LT-VALOR *
+      242                     WS-TB-INTERCAMBIO (IDX-TAXA))
+      243                    / 100
+      244 
+      245            COMPUTE WS-CALC-TARIFA =
+      246                    (LT-VALOR *
+      247                     WS-TB-TARIFA (IDX-TAXA))
+      248                    / 100
+      249 
+      250       *    ARREDONDAMENTO TRANSACAO A TRANSACAO
+      251 
+      252            COMPUTE VL-INTERCAMBIO ROUNDED =
+      253                    WS-CALC-INTERCAMBIO
+      254 
+      255            COMPUTE VL-TARIFA ROUNDED =
+      256                    WS-CALC-TARIFA
+      257            WRITE REG-VALORADA
+      258            IF NOT WS-FS-VAL-OK
+      259               DISPLAY 'CTBVALOR - ERRO NO WRITE DE VALORADA. FS='
+      260                       WS-FS-VALORADA
+      261               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      262            END-IF
+      263            ADD 1                       TO WS-QTD-VALORADAS
+      264            ADD VL-INTERCAMBIO          TO WS-TOT-INTERCAMBIO
+      265            ADD VL-TARIFA               TO WS-TOT-TARIFA.
+      266        2100-CALCULAR-FIM.
+      267            EXIT.
+      268 
+      269        8000-LER-ORDENADA.
+      270            READ ORDENADA
+      271            EVALUATE TRUE
+      272               WHEN WS-FS-ORD-OK
+      273                  CONTINUE
+      274               WHEN WS-FS-ORD-FIM
+      275                  SET WS-ACABOU-ORDENADA TO TRUE
+      276               WHEN OTHER
+      277                  DISPLAY 'CTBVALOR - ERRO NO READ DE ORDENADA. FS='
+      278                          WS-FS-ORDENADA
+      279                  PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      280            END-EVALUATE.
+      281        8000-LER-ORDENADA-FIM.
+      282            EXIT.
+      283 
+      284        8100-LER-TAXA.
+      285            READ TAXAS
+      286            EVALUATE TRUE
+      287               WHEN WS-FS-TAX-OK
+      288                  CONTINUE
+      289               WHEN WS-FS-TAX-FIM
+      290                  SET WS-ACABOU-TAXAS   TO TRUE
+      291               WHEN OTHER
+      292                  DISPLAY 'CTBVALOR - ERRO NO READ DE TAXAS. FS='
+      293                          WS-FS-TAXAS
+      294                  PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      295            END-EVALUATE.
+      296        8100-LER-TAXA-FIM.
+      297            EXIT.
+      298 
+      299        9000-FINALIZAR.
+      300            CLOSE ORDENADA VALORADA
+      301            IF NOT WS-FS-ORD-OK
+      302               DISPLAY 'CTBVALOR - ERRO CLOSE ORDENADA. FS='
+      303                       WS-FS-ORDENADA
+      304               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      305            END-IF
+      306 
+      307            IF NOT WS-FS-VAL-OK
+      308               DISPLAY 'CTBVALOR - ERRO CLOSE VALORADA. FS='
+      309                       WS-FS-VALORADA
+      310               PERFORM 9900-ERRO THRU 9900-ERRO-FIM
+      311            END-IF
+      312 
+      313            MOVE WS-QTD-LIDAS           TO WS-QTD-ED
+      314            DISPLAY 'CTBVALOR - TRANSACOES LIDAS..: ' WS-QTD-ED
+      315            MOVE WS-QTD-VALORADAS       TO WS-QTD-ED
+      316            DISPLAY 'CTBVALOR - VALORADAS.........: ' WS-QTD-ED
+      317            MOVE WS-QTD-SEM-TAXA        TO WS-QTD-ED
+      318            DISPLAY 'CTBVALOR - SEM TAXA..........: ' WS-QTD-ED
+      319            MOVE WS-TOT-INTERCAMBIO     TO WS-VALOR-ED
+      320            DISPLAY 'CTBVALOR - SOMA INTERCAMBIO..: ' WS-VALOR-ED
+      321            MOVE WS-TOT-TARIFA          TO WS-VALOR-ED
+      322            DISPLAY 'CTBVALOR - SOMA TARIFA.......: ' WS-VALOR-ED
+      323            IF WS-QTD-SEM-TAXA > ZERO
+      324               MOVE 8                   TO WS-RC
+      325            ELSE 
+      326               MOVE 0 TO WS-RC
+      327            END-IF
+      328            DISPLAY 'CTBVALOR - RC=' WS-RC
+      329            MOVE WS-RC                  TO RETURN-CODE.
+      330        9000-FINALIZAR-FIM.
+      331            EXIT.
+      332 
+      333        9900-ERRO.
+      334            DISPLAY 'CTBVALOR - PROCESSAMENTO INTERROMPIDO. RC=16'
+      335            MOVE 16                     TO RETURN-CODE
+      336            STOP RUN.
+      337        9900-ERRO-FIM.
+      338            EXIT.

@@ -1,0 +1,135 @@
+        1 //CTBSURP  JOB ,'LOTES SURPRESA',NOTIFY=&SYSUID,
+          //             CLASS=A,MSGCLASS=X
+          //*--------------------------------------------------------------------
+          //* CARREGA 8 LOTES DE TESTE COM DADOS INVALIDOS. NAO FAZ PARTE DA
+          //* ENTREGA. DEPOIS, RODAR O CTBJOB TROCANDO O SET LOTE PARA:
+          //*   CTB.SURP.ERROS
+          //*   CTB.SURP.REJEIT
+          //*   CTB.SURP.DUPLIC
+          //*   CTB.SURP.SEMTAXA
+          //*   CTB.SURP.TRAILER
+          //*   CTB.SURP.SEMTRAI
+          //*   CTB.SURP.SEMHEAD
+          //*   CTB.SURP.TIPO
+          //*--------------------------------------------------------------------
+        2 //STEP005  EXEC PGM=IEFBR14
+        3 //DEL1     DD DSN=&SYSUID..CTB.SURP.ERROS,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+        4 //DEL2     DD DSN=&SYSUID..CTB.SURP.REJEIT,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+        5 //DEL3     DD DSN=&SYSUID..CTB.SURP.DUPLIC,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+        6 //DEL4     DD DSN=&SYSUID..CTB.SURP.SEMTAXA,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+        7 //DEL5     DD DSN=&SYSUID..CTB.SURP.TRAILER,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+        8 //DEL6     DD DSN=&SYSUID..CTB.SURP.SEMTRAI,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+        9 //DEL7     DD DSN=&SYSUID..CTB.SURP.SEMHEAD,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       10 //DEL8     DD DSN=&SYSUID..CTB.SURP.TIPO,
+          //            DISP=(MOD,DELETE,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+          //*
+          //* OS 7 MOTIVOS, BRANCOS, LETRAS E DETALHES COM DOIS ERROS
+       11 //STEP010  EXEC PGM=IEBGENER
+       12 //SYSPRINT DD SYSOUT=*
+       13 //SYSIN    DD DUMMY
+       14 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.ERROS,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       15 //SYSUT1   DD *
+          /*
+          //*
+          //* TODOS OS DETALHES REJEITADOS
+       16 //STEP020  EXEC PGM=IEBGENER
+       17 //SYSPRINT DD SYSOUT=*
+       18 //SYSIN    DD DUMMY
+       19 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.REJEIT,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       20 //SYSUT1   DD *
+          /*
+          //*
+          //* MESMO RRN COM DADOS DIFERENTES
+       21 //STEP030  EXEC PGM=IEBGENER
+       22 //SYSPRINT DD SYSOUT=*
+       23 //SYSIN    DD DUMMY
+       24 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.DUPLIC,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       25 //SYSUT1   DD *
+          /*
+          //*
+          //* GAMA COM IRD 12: NAO EXISTE NA TABELA DE TAXAS
+       26 //STEP040  EXEC PGM=IEBGENER
+       27 //SYSPRINT DD SYSOUT=*
+       28 //SYSIN    DD DUMMY
+       29 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.SEMTAXA,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       30 //SYSUT1   DD *
+          /*
+          //*
+          //* TRAILER COM 0,01 A MAIS
+       31 //STEP050  EXEC PGM=IEBGENER
+       32 //SYSPRINT DD SYSOUT=*
+       33 //SYSIN    DD DUMMY
+       34 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.TRAILER,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       35 //SYSUT1   DD *
+          /*
+          //*
+          //* SEM TRAILER
+       36 //STEP060  EXEC PGM=IEBGENER
+       37 //SYSPRINT DD SYSOUT=*
+       38 //SYSIN    DD DUMMY
+       39 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.SEMTRAI,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       40 //SYSUT1   DD *
+          /*
+          //*
+          //* SEM HEADER
+       41 //STEP070  EXEC PGM=IEBGENER
+       42 //SYSPRINT DD SYSOUT=*
+       43 //SYSIN    DD DUMMY
+       44 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.SEMHEAD,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       45 //SYSUT1   DD *
+          /*
+          //*
+          //* UM REGISTRO COM TIPO 5
+       46 //STEP080  EXEC PGM=IEBGENER
+       47 //SYSPRINT DD SYSOUT=*
+       48 //SYSIN    DD DUMMY
+       49 //SYSUT2   DD DSN=&SYSUID..CTB.SURP.TIPO,
+          //            DISP=(NEW,CATLG,DELETE),
+          //            SPACE=(TRK,(1,1)),
+          //            DCB=(RECFM=FB,LRECL=80)
+       50 //SYSUT1   DD *
+          /*
